@@ -9,21 +9,24 @@ import type { Middleware } from '@oak/oak'
 // 惰性解析：Cloudflare Workers 的 env 由 cf-worker.ts 在收到请求时注入，
 // 模块顶层求值可能早于注入时机，放到首次请求再解析才能确保读到值。
 // 解析非法时安全降级为空列表，避免整个服务崩溃。
-let list: string[] | null = null
+let list: string[] = []
+let lastRawEnv: string | undefined
 
 function getList(): string[] {
-  if (list) return list
+  const raw = env('BLACKLIST_IPS')
+  if (raw === lastRawEnv) return list
 
+  lastRawEnv = raw
   let parsed: string[] = []
 
   try {
-    parsed = env('BLACKLIST_IPS') ? JSON.parse(env('BLACKLIST_IPS')!) : []
+    const v = raw ? JSON.parse(raw) : []
+    parsed = Array.isArray(v) ? v.filter((item): item is string => typeof item === 'string') : []
   } catch (e) {
     console.warn('[BLACKLIST] 环境变量 BLACKLIST_IPS 解析失败，已降级为空列表:', e)
   }
 
   list = parsed
-
   return list
 }
 
@@ -46,7 +49,7 @@ export function blacklist(): Middleware {
         `由于滥用等原因，该 IP (${safeIp}) 已被禁止访问，如有疑问请联系 ${config.author}`,
       )
 
-      console.log(`[BLACKLIST] Blocked request from IP: ${ip}, URL: ${url}, UA: ${ua}`)
+      console.log(`[BLACKLIST] Blocked request from IP: ${safeIp}, Path: ${url.pathname}, UA: ${ua}`)
 
       return
     }

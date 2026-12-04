@@ -26,6 +26,22 @@ describe('IP 安全策略与代理信任（getClientIP）', () => {
     const ip = serviceIP.getClientIP(headers, socketIP, { forSecurity: true })
     assert.equal(ip, '198.51.100.22')
   })
+
+  it('开启 TRUST_PROXY 时，安全决策忽略伪造的平台头并取 X-Forwarded-For 最右侧公网 IP', () => {
+    const prev = process.env.TRUST_PROXY
+    process.env.TRUST_PROXY = '1'
+    try {
+      const headers = new Headers({
+        'cf-connecting-ip': '1.1.1.1',
+        'x-forwarded-for': '8.8.8.8, 198.51.100.10, 10.0.0.2',
+      })
+      const securityIP = serviceIP.getClientIP(headers, '127.0.0.1', { forSecurity: true })
+      assert.equal(securityIP, '198.51.100.10')
+    } finally {
+      if (prev === undefined) delete process.env.TRUST_PROXY
+      else process.env.TRUST_PROXY = prev
+    }
+  })
 })
 
 describe('上游服务熔断器（Circuit Breaker）', () => {
@@ -139,6 +155,21 @@ describe('Hash 模块安全性与解压限制', async () => {
     // gzipDecode 遇到超过 1MB 解压上限时安全捕获并返回空串
     const res = serviceHash.gzipDecode(bombHex)
     assert.equal(res, '', '解压炸弹应被截断/拦截并返回空串')
+  })
+
+  it('非法 URL 编码不抛 500，text 编码无 [object Object]', async () => {
+    assert.equal(serviceHash.urlDecode('%E0%A4%A'), '')
+    const ctx: any = {
+      request: {
+        url: new URL('http://localhost:4399/v2/hash?content=%25&encoding=text'),
+      },
+      response: { status: 200, body: null },
+      state: { encoding: 'text' },
+    }
+    await serviceHash.handle()(ctx, async () => {})
+    assert.equal(ctx.response.status, 200)
+    assert.ok(typeof ctx.response.body === 'string')
+    assert.ok(!ctx.response.body.includes('[object Object]'))
   })
 })
 

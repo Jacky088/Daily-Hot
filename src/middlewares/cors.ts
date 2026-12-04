@@ -16,10 +16,9 @@ export function cors(): Middleware {
     // 前端确认只用 clipboard 与 fullscreen（grep app.js/index.html/wallpaper.html），
     // 不用的摄像头/麦克风/定位直接禁死，防第三方脚本借页面能力
     ctx.response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
-    // CSP 先以 Report-Only 观察不拦截：面板是大量内联脚本/样式的单文件前端，
-    // 直接 enforce 必炸。这份策略记录「若收紧会拦到什么」，为将来收紧提供依据
+    // 正式启用 CSP：保留 'unsafe-inline' 以兼容单文件内联事件，同时阻断非预期外域脚本与危险基址注入
     ctx.response.headers.set(
-      'Content-Security-Policy-Report-Only',
+      'Content-Security-Policy',
       "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src * data: blob:; media-src *; font-src 'self' data:; connect-src *; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'",
     )
 

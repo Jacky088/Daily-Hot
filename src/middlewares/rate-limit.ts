@@ -49,8 +49,9 @@ let lastCleanup = Date.now()
 
 export function rateLimit(): Middleware {
   return async (ctx, next) => {
-    // 非 API 请求直接放行，不消耗令牌
-    if (!ctx.request.url.pathname.startsWith('/v2')) {
+    // 非 API 与非代理请求直接放行，不消耗令牌（/img 为服务端代理，需一并限流防带宽滥用）
+    const path = ctx.request.url.pathname
+    if (!path.startsWith('/v2') && path !== '/img') {
       await next()
       return
     }

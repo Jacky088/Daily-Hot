@@ -53,9 +53,25 @@ class ServiceHash {
 
       renderByEncoding(ctx, {
         text: () =>
-          `Hash 等编码转换结果\n\n${Object.entries(data)
-            .map((e) => `${e[0]} => ${e[1]}`)
-            .join('\n')}`,
+          [
+            'Hash 等编码转换结果',
+            '',
+            `原始内容 => ${data.source}`,
+            `MD5 => ${data.md5}`,
+            `SHA1 => ${data.sha.sha1}`,
+            `SHA256 => ${data.sha.sha256}`,
+            `SHA512 => ${data.sha.sha512}`,
+            `Base64 编码 => ${data.base64.encoded}`,
+            `Base64 解码 => ${data.base64.decoded}`,
+            `URL 编码 => ${data.url.encoded}`,
+            `URL 解码 => ${data.url.decoded}`,
+            `Gzip 编码 => ${data.gzip.encoded}`,
+            `Gzip 解码 => ${data.gzip.decoded}`,
+            `Deflate 编码 => ${data.deflate.encoded}`,
+            `Deflate 解码 => ${data.deflate.decoded}`,
+            `Brotli 编码 => ${data.brotli.encoded}`,
+            `Brotli 解码 => ${data.brotli.decoded}`,
+          ].join('\n'),
         markdown: () =>
           `# 🔐 Hash & 编码转换\n\n## 原始内容\n\n\`\`\`\n${data.source}\n\`\`\`\n\n## Hash 值\n\n**MD5**: \`${data.md5}\`\n\n**SHA1**: \`${data.sha.sha1}\`\n\n**SHA256**: \`${data.sha.sha256}\`\n\n**SHA512**: \`${data.sha.sha512}\`\n\n## 编码结果\n\n### Base64\n- **编码**: \`${data.base64.encoded}\`\n- **解码**: \`${data.base64.decoded}\`\n\n### URL\n- **编码**: \`${data.url.encoded}\`\n- **解码**: \`${data.url.decoded}\``,
         json: () => Common.buildJson(data),
@@ -92,7 +108,11 @@ class ServiceHash {
   }
 
   urlDecode(content: string) {
-    return decodeURIComponent(content)
+    try {
+      return decodeURIComponent(content)
+    } catch {
+      return ''
+    }
   }
 
   gzipEncode(content: string) {

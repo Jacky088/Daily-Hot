@@ -128,4 +128,21 @@ describe('cached（TTL 内存缓存）', () => {
     // 第 1 条已被淘汰：重新回源（loader 计数 = 填满 MAX 条 + 触发淘汰的 1 条 + 这次 1 条）
     assert.equal(await cached('test:cached:lru:1', loader, opts), MAX_CACHE_SIZE + 2)
   })
+
+  it('并发未命中时合并回源请求（Singleflight）', async () => {
+    let calls = 0
+    const loader = async () => {
+      calls += 1
+      await new Promise((r) => setTimeout(r, 20))
+      return `shared-${calls}`
+    }
+    const key = 'test:cached:singleflight'
+    const results = await Promise.all([
+      cached(key, loader, { ttl: 60_000 }),
+      cached(key, loader, { ttl: 60_000 }),
+      cached(key, loader, { ttl: 60_000 }),
+    ])
+    assert.deepEqual(results, ['shared-1', 'shared-1', 'shared-1'])
+    assert.equal(calls, 1)
+  })
 })

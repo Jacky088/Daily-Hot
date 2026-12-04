@@ -61,17 +61,24 @@ class ServiceIP {
     }
 
     let localFallback = ''
-    const headersToCheck = isTrusted
-      ? [...ServiceIP.PLATFORM_IP_HEADERS, ...ServiceIP.FORWARDED_IP_HEADERS]
-      : isSecurity
-        ? []
-        : [...ServiceIP.PLATFORM_IP_HEADERS, ...ServiceIP.FORWARDED_IP_HEADERS]
+    let headersToCheck: string[] = []
+    if (!isSecurity) {
+      headersToCheck = [...ServiceIP.PLATFORM_IP_HEADERS, ...ServiceIP.FORWARDED_IP_HEADERS]
+    } else if (isTrusted) {
+      // 安全决策下按运行环境收敛信任的请求头：
+      // - EdgeWorker（如 Cloudflare Workers）只信平台注入头，防止客户端伪造 X-Forwarded-For
+      // - 自托管反代（TRUST_PROXY=true）只信转发头，防止客户端伪造 cf-connecting-ip 等平台头绕过限流/黑名单
+      if (isEdgeWorker) headersToCheck.push(...ServiceIP.PLATFORM_IP_HEADERS)
+      if (config.trust_proxy) headersToCheck.push(...ServiceIP.FORWARDED_IP_HEADERS)
+    }
 
     for (const field of headersToCheck) {
       const value = requestHeaders.get(field)?.trim()
       if (!value) continue
 
-      const ip = this.pickClientIP(value)
+      // 安全决策下对 X-Forwarded-For 等多跳转发头从右向左取（反代追加在右侧，左侧可被客户端伪造）
+      const rightmost = isSecurity && ServiceIP.FORWARDED_IP_HEADERS.includes(field)
+      const ip = this.pickClientIP(value, rightmost)
       if (!ip) continue
 
       if (!this.isLocalIP(ip)) return ip
@@ -84,14 +91,16 @@ class ServiceIP {
   /**
    * 从逗号分隔的多跳 IP 链里挑出客户端 IP。
    *
-   * 优先取链上第一个「公网 IP」，而不是无条件取链首：CDN 常把内网地址放在链首
+   * 默认（展示场景）优先取链上第一个「公网 IP」，而不是无条件取链首：CDN 常把内网地址放在链首
    * （如 "10.0.0.5, 203.0.113.9"），若取到内网地址，上层会判定为「本地/内网访问」，
    * 转而改用服务器自身出口 IP 去定位——结果是拿机房位置冒充访客位置
    * （海外机房会让定位一路回退成默认城市），访客真实信息反而被掩盖。
    *
+   * 安全决策场景（rightmost = true）下从右向左取最后一个公网 IP，防止客户端在 X-Forwarded-For 左侧伪造 IP 绕过限流。
+   *
    * 整条链都是内网地址时退回链首，保留本地开发 / 内网自托管时的原有兜底行为。
    */
-  private pickClientIP(chain: string): string {
+  private pickClientIP(chain: string, rightmost = false): string {
     const parts = chain
       .split(',')
       .map((part) => part.trim())
@@ -99,11 +108,12 @@ class ServiceIP {
 
     if (!parts.length) return ''
 
-    const publicIP = parts.find((part) => isValidIPLiteral(part) && !this.isLocalIP(part))
+    const ordered = rightmost ? [...parts].reverse() : parts
+    const publicIP = ordered.find((part) => isValidIPLiteral(part) && !this.isLocalIP(part))
     if (publicIP) return publicIP
 
     // 没有公网 IP：返回第一个合法的 IP 字面量，都不合法时原样返回链首
-    return parts.find((part) => isValidIPLiteral(part)) || parts[0]
+    return ordered.find((part) => isValidIPLiteral(part)) || parts[0]
   }
 
   // 检查是否为本地或内网 IP（public：天气等模块用它判断是否需要改用出口公网 IP 定位）

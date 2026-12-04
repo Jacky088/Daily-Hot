@@ -9138,7 +9138,7 @@ function rBaike(d, c) {
   if (d.abstract) h += `<div class="kv-row"><span class="k">摘要</span><span class="v">${esc(d.abstract)}</span></div>`
   if (d.has_other) h += `<div class="kv-row"><span class="k">备注</span><span class="v">该词条有多个义项</span></div>`
   if (d.link)
-    h += `<div class="kv-row"><span class="k">链接</span><span class="v"><a href="${esc(d.link)}" target="_blank">查看完整词条 ↗</a></span></div>`
+    h += `<div class="kv-row"><span class="k">链接</span><span class="v"><a href="${safeUrl(d.link)}" target="_blank" rel="noopener noreferrer">查看完整词条 ↗</a></span></div>`
   h += '</div>'
   c.innerHTML = h
 }
@@ -9303,18 +9303,14 @@ function rFanyi(d, c) {
   // 发音只对短词查翻译有用；长文的全文注音会在标签行堆成另一面墙，超长直接弃用
   const MAX_TAG_META = 60
   const detected =
-    d.source?.type_desc && d.source.type_desc.length <= MAX_TAG_META
-      ? `（检测：${esc(d.source.type_desc)}）`
-      : ''
+    d.source?.type_desc && d.source.type_desc.length <= MAX_TAG_META ? `（检测：${esc(d.source.type_desc)}）` : ''
   const tgtMeta = [
     d.target?.type_desc && d.target.type_desc.length <= MAX_TAG_META ? esc(d.target.type_desc) : '',
     d.target?.pronounce && d.target.pronounce.length <= MAX_TAG_META ? esc(d.target.pronounce) : '',
   ]
     .filter(Boolean)
     .join(' · ')
-  const h = d.target?.text
-    ? transBlockHTML('out', '译文', tgtMeta + detected, esc(d.target.text))
-    : ''
+  const h = d.target?.text ? transBlockHTML('out', '译文', tgtMeta + detected, esc(d.target.text)) : ''
   c.innerHTML = h || '<div class="placeholder">暂无数据</div>'
   if (!h) return
   c.querySelectorAll('.trans-block').forEach((blk) => {
@@ -12059,7 +12055,7 @@ function rUnshort(_, c) {
         <div class="tool-res-hero">
           <div class="tool-res-hero-head">
             <span>最终目标落地链接</span>
-            <a href="${esc(finalUrl)}" target="_blank" rel="noopener noreferrer" class="tool-link-out">在新标签页打开 ↗</a>
+            <a href="${safeUrl(finalUrl)}" target="_blank" rel="noopener noreferrer" class="tool-link-out">在新标签页打开 ↗</a>
           </div>
           <div class="tool-res-hero-val tool-val-url" id="unshortFinalVal">${esc(finalUrl)}</div>
         </div>

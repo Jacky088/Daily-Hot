@@ -58,6 +58,7 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "lint": "prettier --check .",
+    "lint:eslint": "eslint .",
     "verify:endpoints": "node --disable-warning=ExperimentalWarning scripts/verify-endpoints.ts",
     "build:frontend": "node scripts/build-frontend.mjs && node scripts/rewrite-html.mjs && node scripts/build-frontend.mjs --check",
     "build:frontend:check": "node scripts/build-frontend.mjs --check",

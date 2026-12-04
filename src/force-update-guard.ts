@@ -13,6 +13,7 @@ interface RequestLike {
 
 const MIN_INTERVAL_MS = 60 * 1000 // 同一 key 60 秒内仅允许一次强制刷新
 const TRACK_TTL_MS = 5 * 60 * 1000 // 5 分钟无访问后清理记录
+const MAX_TRACKER_SIZE = 10_000 // 容量上限，防止遍历不同路径/IP 导致内存耗尽
 
 interface Track {
   lastForce: number
@@ -24,11 +25,20 @@ let lastCleanup = Date.now()
 
 function cleanup() {
   const now = Date.now()
-  if (now - lastCleanup < 60_000) return
-  for (const [k, t] of tracker) {
-    if (now - t.lastSeen > TRACK_TTL_MS) tracker.delete(k)
+  if (now - lastCleanup >= 60_000 || tracker.size >= MAX_TRACKER_SIZE) {
+    for (const [k, t] of tracker) {
+      if (now - t.lastSeen > TRACK_TTL_MS) tracker.delete(k)
+    }
+    lastCleanup = now
   }
-  lastCleanup = now
+  if (tracker.size >= MAX_TRACKER_SIZE) {
+    const toDelete = tracker.size - MAX_TRACKER_SIZE + 1
+    let count = 0
+    for (const k of tracker.keys()) {
+      tracker.delete(k)
+      if (++count >= toDelete) break
+    }
+  }
 }
 
 /**

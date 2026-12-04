@@ -1,7 +1,7 @@
 import { join, dirname, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { readFile } from 'node:fs/promises'
-import { existsSync, statSync } from 'node:fs'
+import { readFile, stat } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 
 import { env } from '../runtime-env.ts'
 import type { Middleware } from '@oak/oak'
@@ -73,22 +73,23 @@ export function staticAssets(): Middleware {
     let filePath: string
     if (path === '/') {
       const distHtml = join(publicDir, 'dist', 'index.html')
-      filePath = !env('DEV') && existsSync(distHtml) ? distHtml : join(publicDir, 'index.html')
+      const hasDist =
+        !env('DEV') &&
+        (await stat(distHtml).then(
+          (s) => s.isFile(),
+          () => false,
+        ))
+      filePath = hasDist ? distHtml : join(publicDir, 'index.html')
     } else {
       // 其余用 join 拼接（resolve 会把 / 开头视为绝对路径导致 404）
       filePath = join(publicDir, path)
     }
 
-    // 防止路径穿越：解析后必须仍在 publicDir 内；一次 statSync 同时完成存在性与文件判定
+    // 防止路径穿越：解析后必须仍在 publicDir 内；异步 stat 同时完成存在性与文件判定，避免阻塞事件循环
     const safeRoot = resolve(publicDir) + sep
     const safeFile = resolve(filePath) + sep
-    let st: ReturnType<typeof statSync> | null = null
-    try {
-      st = statSync(filePath)
-    } catch {
-      st = null
-    }
-    if (!safeFile.startsWith(safeRoot) || !st?.isFile()) {
+    const st = safeFile.startsWith(safeRoot) ? await stat(filePath).catch(() => null) : null
+    if (!st?.isFile()) {
       await next()
       return
     }
@@ -100,7 +101,12 @@ export function staticAssets(): Middleware {
       // 体积比明文产物再降约七成；dev 源码直发与图片等无副本资源行为不变。
       // 有副本的 URL 必须带 Vary，避免中间缓存把 br 与明文两种变体串味
       const brPath = `${filePath}.br`
-      const hasBr = BROTLI_COMPRESSIBLE.has(ext) && existsSync(brPath)
+      const hasBr =
+        BROTLI_COMPRESSIBLE.has(ext) &&
+        (await stat(brPath).then(
+          (s) => s.isFile(),
+          () => false,
+        ))
       if (hasBr) ctx.response.headers.set('Vary', 'Accept-Encoding')
 
       // 轻量 ETag：mtime + size；条件请求命中（If-None-Match）直接 304 空体，

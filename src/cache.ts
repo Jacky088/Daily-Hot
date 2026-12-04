@@ -12,6 +12,9 @@ import { isForceUpdate } from './force-update-guard.ts'
 export const MAX_CACHE_SIZE = 500
 
 const store = new Map<string, { data: unknown; ts: number }>()
+// 并发回源合并（Singleflight）：同一 key 缓存未命中或过期时，并发请求共享同一次 loader()，
+// 避免缓存击穿瞬间向同一上游发出 N 倍请求触发风控。
+const inflight = new Map<string, Promise<{ data: unknown; ts: number }>>()
 
 /**
  * LRU 触碰：命中后把条目删掉再写回，挪到 Map 尾部。
@@ -67,23 +70,36 @@ export async function cached<T>(
   }
 
   try {
-    const data = await loader()
-    // cacheIf：允许调用方声明「这次的结果不能当缓存用」（典型是探测失败的空结果）。
-    // 不加这道闸的话，一次瞬时失败会被当成正常数据写进缓存、并一直命中到 ttl 结束，
-    // 表现出来就是「某个功能某天突然失效，且要等到缓存过期才自己恢复」。
-    // 不写缓存时旧值仍留在 store 里，下次失败照样能走下面的 stale 兜底
-    if (cacheIf && !cacheIf(data)) {
-      trackDataTs(now)
-      return data
+    let pending = inflight.get(key) as Promise<{ data: T; ts: number }> | undefined
+    if (!pending) {
+      pending = (async () => {
+        const data = await loader()
+        const fetchedAt = Date.now()
+        // cacheIf：允许调用方声明「这次的结果不能当缓存用」（典型是探测失败的空结果）。
+        // 不加这道闸的话，一次瞬时失败会被当成正常数据写进缓存、并一直命中到 ttl 结束，
+        // 表现出来就是「某个功能某天突然失效，且要等到缓存过期才自己恢复」。
+        // 不写缓存时旧值仍留在 store 里，下次失败照样能走下面的 stale 兜底
+        if (!cacheIf || cacheIf(data)) {
+          // 容量上限：超出时淘汰最久未使用的条目（LRU，命中会经 touch 挪到尾部）
+          if (store.size >= MAX_CACHE_SIZE && !store.has(key)) {
+            const firstKey = store.keys().next().value
+            if (firstKey != null) store.delete(firstKey)
+          }
+          store.set(key, { data, ts: fetchedAt })
+        }
+        return { data, ts: fetchedAt }
+      })()
+      inflight.set(key, pending)
+      // 用 .then(cleanup, cleanup) 而非 .finally()：避免在 pending reject 时产生未捕获的衍生 Promise
+      const cleanup = () => {
+        if (inflight.get(key) === pending) inflight.delete(key)
+      }
+      pending.then(cleanup, cleanup)
     }
-    // 容量上限：超出时淘汰最久未使用的条目（LRU，命中会经 touch 挪到尾部）
-    if (store.size >= MAX_CACHE_SIZE) {
-      const firstKey = store.keys().next().value
-      if (firstKey != null) store.delete(firstKey)
-    }
-    store.set(key, { data, ts: now })
-    trackDataTs(now)
-    return data
+
+    const res = await pending
+    trackDataTs(res.ts)
+    return res.data
   } catch (e) {
     if (hit && now - hit.ts < staleTtl) {
       touch(key, hit)

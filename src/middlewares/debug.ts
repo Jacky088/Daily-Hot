@@ -1,3 +1,4 @@
+import { config } from '../config.ts'
 import { serviceIP } from '../modules/ip.module.ts'
 
 import type { Middleware } from '@oak/oak'
@@ -22,6 +23,11 @@ function redactUrl(href: string): string {
 
 export function debug(): Middleware {
   return async (ctx, next) => {
+    if (!config.debug) {
+      await next()
+      return
+    }
+
     const ua = ctx.request.headers?.get('user-agent') || ''
     const referrer = ctx.request.headers?.get('referer') || ''
     const ip = serviceIP.getClientIP(ctx.request.headers) || ctx.request.ip || '-'
