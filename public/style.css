@@ -15614,7 +15614,7 @@ select.tool-input-txt {
   /* 天象时间轴总长。app.js 的 TOTAL_MS 与它共用一条时钟，改这里必须同步改 JS。
      必须挂在 :root：html.tto-running .app-shell 的遮蔽动画也要引用它，
      而自定义属性不会从 overlay 沿树继承到它的兄弟节点上 */
-  --tto-total: 2.6s;
+  --tto-total: 2s;
 }
 
 .theme-transition-overlay {
@@ -15916,15 +15916,18 @@ select.tool-input-txt {
 }
 .theme-transition-overlay.mode-sunset .tto-sky-fill:nth-child(1) {
   background: linear-gradient(180deg, #372a66 0%, #b83b5e 35%, #f07b3f 70%, #ffd460 100%);
-  animation: ttoSkyFill 728ms cubic-bezier(0.4, 0, 0.2, 1) 650ms forwards;
+  animation: ttoSkyFill calc(var(--tto-total) * 0.28) cubic-bezier(0.4, 0, 0.2, 1) calc(var(--tto-total) * 0.25)
+    forwards;
 }
 .theme-transition-overlay.mode-sunset .tto-sky-fill:nth-child(2) {
   background: linear-gradient(180deg, #12162d 0%, #1d2248 40%, #302652 75%, #4a3362 100%);
-  animation: ttoSkyFill 650ms cubic-bezier(0.4, 0, 0.2, 1) 1170ms forwards;
+  animation: ttoSkyFill calc(var(--tto-total) * 0.25) cubic-bezier(0.4, 0, 0.2, 1) calc(var(--tto-total) * 0.45)
+    forwards;
 }
 .theme-transition-overlay.mode-sunset .tto-sky-fill:nth-child(3) {
   background: linear-gradient(180deg, #0a0d1d 0%, #11152e 45%, #191e3e 80%, #212244 100%);
-  animation: ttoSkyFill 624ms cubic-bezier(0.4, 0, 0.2, 1) 1612ms forwards;
+  animation: ttoSkyFill calc(var(--tto-total) * 0.24) cubic-bezier(0.4, 0, 0.2, 1) calc(var(--tto-total) * 0.62)
+    forwards;
 }
 
 /* 日落山体：暖光层「起 → 36% 日照金山峰值 → 退」，暗调层 36% 后接管。
@@ -16132,7 +16135,7 @@ select.tool-input-txt {
    会变成两块明显发灰的硬块，和月亮的光晕抢注意力。 */
 @keyframes ttoDriftC1 {
   0% {
-    transform: translateX(-60px);
+    transform: translate3d(-60px, 0, 0);
     opacity: 0;
   }
   22% {
@@ -16145,13 +16148,13 @@ select.tool-input-txt {
     opacity: 0.14;
   }
   100% {
-    transform: translateX(70px);
+    transform: translate3d(70px, 0, 0);
     opacity: 0;
   }
 }
 @keyframes ttoDriftC2 {
   0% {
-    transform: translateX(60px);
+    transform: translate3d(60px, 0, 0);
     opacity: 0;
   }
   22% {
@@ -16164,7 +16167,7 @@ select.tool-input-txt {
     opacity: 0.1;
   }
   100% {
-    transform: translateX(-70px);
+    transform: translate3d(-70px, 0, 0);
     opacity: 0;
   }
 }
@@ -16184,19 +16187,22 @@ select.tool-input-txt {
 }
 .theme-transition-overlay.mode-sunrise .tto-sky-fill:nth-child(1) {
   background: linear-gradient(180deg, #3b2f5c 0%, #7a4670 32%, #c96a63 66%, #f0a05e 100%);
-  animation: ttoSkyFill 728ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: ttoSkyFill calc(var(--tto-total) * 0.28) cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 .theme-transition-overlay.mode-sunrise .tto-sky-fill:nth-child(2) {
   background: linear-gradient(180deg, #2f7fd4 0%, #6cc0f5 33%, #a8e0fd 62%, #ffe9a8 100%);
-  animation: ttoSkyFill 728ms cubic-bezier(0.4, 0, 0.2, 1) 572ms forwards;
+  animation: ttoSkyFill calc(var(--tto-total) * 0.28) cubic-bezier(0.4, 0, 0.2, 1) calc(var(--tto-total) * 0.22)
+    forwards;
 }
 .theme-transition-overlay.mode-sunrise .tto-sky-fill:nth-child(3) {
   background: linear-gradient(180deg, #63befd 0%, #96dcff 34%, #d2f0ff 68%, #fdfbef 100%);
-  animation: ttoSkyFill 728ms cubic-bezier(0.4, 0, 0.2, 1) 1144ms forwards;
+  animation: ttoSkyFill calc(var(--tto-total) * 0.28) cubic-bezier(0.4, 0, 0.2, 1) calc(var(--tto-total) * 0.44)
+    forwards;
 }
 .theme-transition-overlay.mode-sunrise .tto-sky-fill:nth-child(4) {
   background: linear-gradient(180deg, #70c4ff 0%, #a0e1ff 35%, #ddf4ff 70%, #ffffff 100%);
-  animation: ttoSkyFill 728ms cubic-bezier(0.4, 0, 0.2, 1) 1716ms forwards;
+  animation: ttoSkyFill calc(var(--tto-total) * 0.28) cubic-bezier(0.4, 0, 0.2, 1) calc(var(--tto-total) * 0.66)
+    forwards;
 }
 
 /* 日升山体：暗调层从夜色退到 0，暖光层 34% 达峰后收回，最后露出原色基准层 */
@@ -16375,7 +16381,7 @@ select.tool-input-txt {
 }
 @keyframes ttoSunriseCloud1 {
   0% {
-    transform: translateX(-90px);
+    transform: translate3d(-90px, 0, 0);
     opacity: 0;
   }
   30% {
@@ -16385,13 +16391,13 @@ select.tool-input-txt {
     opacity: 0.95;
   }
   100% {
-    transform: translateX(50px);
+    transform: translate3d(50px, 0, 0);
     opacity: 0;
   }
 }
 @keyframes ttoSunriseCloud2 {
   0% {
-    transform: translateX(90px);
+    transform: translate3d(90px, 0, 0);
     opacity: 0;
   }
   35% {
@@ -16401,7 +16407,7 @@ select.tool-input-txt {
     opacity: 0.9;
   }
   100% {
-    transform: translateX(-40px);
+    transform: translate3d(-40px, 0, 0);
     opacity: 0;
   }
 }
@@ -16437,8 +16443,14 @@ html.tto-running .aura,
 html.tto-running .aura *,
 html.tto-running .wallpaper-bg {
   animation-play-state: paused !important;
+  transition: none !important;
 }
 html.tto-running .app-shell {
+  transition: none !important;
+}
+html.tto-running .app-shell,
+html.tto-running .aura,
+html.tto-running .wallpaper-bg {
   animation: ttoHideSandwich var(--tto-total) linear forwards !important;
 }
 @keyframes ttoHideSandwich {
@@ -16447,10 +16459,10 @@ html.tto-running .app-shell {
     visibility: visible;
   }
   12.001%,
-  86.5% {
+  82% {
     visibility: hidden;
   }
-  87%,
+  82.5%,
   100% {
     visibility: visible;
   }
@@ -16492,7 +16504,9 @@ html.tto-running .app-shell {
   }
   /* 降级 overlay 只播 0.4s，底层遮蔽动画（ttoHideSandwich）却是 2.6s 时间轴——
      不关掉的话 overlay 消失后底层还要被藏约 1.8s，用户会盯着空白页面 */
-  html.tto-running .app-shell {
+  html.tto-running .app-shell,
+  html.tto-running .aura,
+  html.tto-running .wallpaper-bg {
     animation: none !important;
   }
 }

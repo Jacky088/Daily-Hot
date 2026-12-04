@@ -3569,41 +3569,31 @@ function init() {
   syncThemeUI()
   // ============ 全屏主题天象过渡动画（浅色变深色：日落；深色变浅色：日升） ============
   let isThemeAnimating = false
-  function triggerThemeTransition(nextTheme, commitChange) {
-    if (isThemeAnimating) {
-      commitChange()
-      return
-    }
 
-    const cur = document.documentElement.dataset.theme
-    if (cur === nextTheme) return
+  // 山体只用一张图：morning-fg 与 sunset-fg 是两套完全不同的构图（峰位、山脊高度、
+  // 林带走向都不同），叠在一起交叉淡入时，先露出的低山脊会盖掉对方的高雪峰，
+  // 看起来就是"山峰被削掉一截"。改成单一图层后轮廓全程恒定，昼夜只靠色调推演。
+  // 色调不用 filter 动画（滤镜一变就得整张图重新光栅化，每帧几十毫秒，正是卡顿主因），
+  // 改成三层同图叠加、各自带一个「静态滤镜」：滤镜值定死，纹理只需生成一次，
+  // 之后只动 opacity，全程走合成器。夜色的偏蓝由 .tto-layer-peak::after 继续负责。
+  function buildAlpineLandscapeHtml() {
+    return (
+      '<div class="tto-landscape-wrap">' +
+      '<div class="tto-landscape-layer tto-layer-peak" aria-hidden="true"></div>' +
+      '<div class="tto-landscape-layer tto-layer-warm" aria-hidden="true"></div>' +
+      '<div class="tto-landscape-layer tto-layer-dark" aria-hidden="true"></div>' +
+      '</div>'
+    )
+  }
 
-    // 减少动态偏好：快速降级过渡
-    const isReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-    // 山体只用一张图：morning-fg 与 sunset-fg 是两套完全不同的构图（峰位、山脊高度、
-    // 林带走向都不同），叠在一起交叉淡入时，先露出的低山脊会盖掉对方的高雪峰，
-    // 看起来就是"山峰被削掉一截"。改成单一图层后轮廓全程恒定，昼夜只靠色调推演。
-    // 色调不用 filter 动画（滤镜一变就得整张图重新光栅化，每帧几十毫秒，正是卡顿主因），
-    // 改成三层同图叠加、各自带一个「静态滤镜」：滤镜值定死，纹理只需生成一次，
-    // 之后只动 opacity，全程走合成器。夜色的偏蓝由 .tto-layer-peak::after 继续负责。
-    function buildAlpineLandscapeHtml() {
-      return (
-        '<div class="tto-landscape-wrap">' +
-        '<div class="tto-landscape-layer tto-layer-peak" aria-hidden="true"></div>' +
-        '<div class="tto-landscape-layer tto-layer-warm" aria-hidden="true"></div>' +
-        '<div class="tto-landscape-layer tto-layer-dark" aria-hidden="true"></div>' +
-        '</div>'
-      )
-    }
-
+  function ensureThemeOverlay() {
     let overlay = document.getElementById('themeTransitionOverlay')
-    if (!overlay) {
-      overlay = document.createElement('div')
-      overlay.id = 'themeTransitionOverlay'
-      overlay.className = 'theme-transition-overlay'
-      overlay.setAttribute('aria-hidden', 'true')
-      overlay.innerHTML = `
+    if (overlay) return overlay
+    overlay = document.createElement('div')
+    overlay.id = 'themeTransitionOverlay'
+    overlay.className = 'theme-transition-overlay'
+    overlay.setAttribute('aria-hidden', 'true')
+    overlay.innerHTML = `
         <!-- 天幕拆成「一层静态底 + 四层静态渐变」，只对 opacity 做动画：
              直接插值 background（linear-gradient）不能走合成，等于每帧重绘一整屏，
              是天象动画卡顿的主因。相邻叠片的窗口必须首尾搭接（不能一个 to 1 后下个
@@ -3730,41 +3720,63 @@ function init() {
         </div>
         ${buildAlpineLandscapeHtml()}
       `
-      document.body.appendChild(overlay)
+    document.body.appendChild(overlay)
+    return overlay
+  }
+
+  function triggerThemeTransition(nextTheme, commitChange) {
+    if (isThemeAnimating) {
+      commitChange()
+      return
     }
 
+    const cur = document.documentElement.dataset.theme
+    if (cur === nextTheme) return
+
+    // 减少动态偏好：快速降级过渡
+    const isReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    const overlay = ensureThemeOverlay()
     isThemeAnimating = true
     const mode = nextTheme === 'dark' ? 'mode-sunset' : 'mode-sunrise'
-    overlay.className = `theme-transition-overlay active ${mode}`
-
-    // 与 style.css 里 2.6s 的天象时间轴共用一条时钟。原 1.25s 太短；2.4s 里
-    // 月落（0~21%）尾段只剩 0.4s，升落动画还得在 fade 尾段抢戏。放慢到 2.6s，
-    // 升与落各自拿到一段不被打扰的完整轨迹；reduced-motion 走 CSS 的 0.4s 降级版。
-    const TOTAL_MS = isReduced ? 420 : 2600
-
-    // 天象动画期间冻结底层一切常驻动画（时钟脉冲、背景光斑漂移、卡片呼吸…）。
-    // 页面常驻 60+ 个毛玻璃面在 overlay 之下仍会逐帧参与合成，是帧率掉到二十几的
-    // 直接原因。整块遮蔽放回 CSS：12% 起关掉底层绘制、86.5% 淡出前恢复，
-    // 与 overlay 同一条时间轴（ttoHideSandwich），不用 JS 猜时刻。
+    const TOTAL_MS = isReduced ? 420 : 2000
     const root = document.documentElement
-    root.classList.add('tto-running')
 
-    // 底色在中段（太阳没入山后、月亮尚未升起的空档）切换：此时 overlay 的画面已经
-    // 全暗，底层换成深色看不出来，用户感知是"天黑了"而不是"闪了一下"。
-    setTimeout(
-      () => {
-        commitChange()
-      },
-      isReduced ? 200 : Math.round(TOTAL_MS * 0.56),
-    )
+    // 先复位类名再通过双帧 rAF 触发 .active：让首帧布局/纹理提交与动画起播错开，避免首次点击起手掉帧
+    overlay.className = 'theme-transition-overlay'
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        root.classList.add('tto-running')
+        overlay.className = `theme-transition-overlay active ${mode}`
 
-    // 收尾留一点余量，确保 100% 那帧完整播完再撤 overlay
-    setTimeout(() => {
-      overlay.className = 'theme-transition-overlay'
-      root.classList.remove('tto-running')
-      isThemeAnimating = false
-    }, TOTAL_MS + 140)
+        // 底色在中段切换：此时底层处于 visibility: hidden 且 transition 已禁用，零视觉闪烁与过渡开销
+        setTimeout(
+          () => {
+            commitChange()
+          },
+          isReduced ? 200 : Math.round(TOTAL_MS * 0.56),
+        )
+
+        // 收尾留余量，确保 100% 帧播完再撤 overlay
+        setTimeout(() => {
+          overlay.className = 'theme-transition-overlay'
+          root.classList.remove('tto-running')
+          isThemeAnimating = false
+        }, TOTAL_MS + 140)
+      })
+    })
   }
+
+  // 闲时预挂载天象过渡层并预解码山体前景图，避免首次切换主题时集中光栅化掉帧
+  const warmThemeOverlay = () => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const img = new Image()
+    img.src = '/hero-morning-fg.webp'
+    if (typeof img.decode === 'function') img.decode().catch(() => {})
+    ensureThemeOverlay()
+  }
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(warmThemeOverlay, { timeout: 2500 })
+  else setTimeout(warmThemeOverlay, 1500)
 
   $('#themeToggle').onclick = () => {
     const cur = document.documentElement.dataset.theme
