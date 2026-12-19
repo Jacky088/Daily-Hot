@@ -158,20 +158,18 @@ class ServiceGithubTrending {
 
     const body = (await response.json()) as { items?: GithubRepoSearchItem[] }
 
-    return (body.items || []).map(
-      (item, idx): GithubTrendingItem => ({
-        rank: idx + 1,
-        id: item.full_name,
-        title: item.full_name.replace('/', ' / '),
-        link: item.html_url,
-        description: item.description || '',
-        language: item.language || '',
-        stars: String(item.stargazers_count ?? ''),
-        forks: String(item.forks_count ?? ''),
-        hot: item.stargazers_count || 0,
-        hot_value_desc: `${SINCE_MAP[since]} +${item.stargazers_count || 0}`,
-      }),
-    )
+    return (body.items || []).map((item, idx): GithubTrendingItem => ({
+      rank: idx + 1,
+      id: item.full_name,
+      title: item.full_name.replace('/', ' / '),
+      link: item.html_url,
+      description: item.description || '',
+      language: item.language || '',
+      stars: String(item.stargazers_count ?? ''),
+      forks: String(item.forks_count ?? ''),
+      hot: item.stargazers_count || 0,
+      hot_value_desc: `${SINCE_MAP[since]} +${item.stargazers_count || 0}`,
+    }))
   }
 }
 

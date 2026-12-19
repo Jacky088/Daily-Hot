@@ -154,7 +154,7 @@
   // 取字符串的全部码位（正确处理代理对）
   function codePoints(str) {
     var out = []
-    for (var i = 0; i < str.length; ) {
+    for (var i = 0; i < str.length;) {
       var cp = str.codePointAt(i)
       out.push(cp)
       i += cp > 0xffff ? 2 : 1

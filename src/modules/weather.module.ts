@@ -203,7 +203,8 @@ interface WeatherFormatResult {
     night_wind_direction: string
     night_wind_power: string
     air_quality: string
-    aqi: number
+    // 上游缺失时为 null（哨兵值已在 normalizeAqi 里归一），格式化函数内按「有则输出」处理
+    aqi: number | null
   }> | null
   sunrise_sunset?: Array<{ sunrise_desc: string; sunset_desc: string }> | null
 }
@@ -391,24 +392,27 @@ class ServiceWeather {
               }))
             : [],
           daily_forecast: Array.isArray(weatherData.forecast_24h)
-            ? weatherData.forecast_24h.slice(0, Math.min(days, 8)).map((day) => ({
-                date: day.time,
-                day_condition: day.day_weather,
-                day_condition_code: day.day_weather_code,
-                night_condition: day.night_weather,
-                night_condition_code: day.night_weather_code,
-                max_temperature: this.safeParseInt(day.max_degree),
-                min_temperature: this.safeParseInt(day.min_degree),
-                day_wind_direction: day.day_wind_direction,
-                day_wind_power: day.day_wind_power,
-                night_wind_direction: day.night_wind_direction,
-                night_wind_power: day.night_wind_power,
-                aqi: day.aqi,
-                aqi_level: day.aqi_level,
-                air_quality: day.aqi_name,
-                day_weather_icon: day.day_weather_url,
-                night_weather_icon: day.night_weather_url,
-              }))
+            ? weatherData.forecast_24h.slice(0, Math.min(days, 8)).map((day) => {
+                const dayAqi = this.normalizeAqi(day.aqi, day.aqi_name)
+                return {
+                  date: day.time,
+                  day_condition: day.day_weather,
+                  day_condition_code: day.day_weather_code,
+                  night_condition: day.night_weather,
+                  night_condition_code: day.night_weather_code,
+                  max_temperature: this.safeParseInt(day.max_degree),
+                  min_temperature: this.safeParseInt(day.min_degree),
+                  day_wind_direction: day.day_wind_direction,
+                  day_wind_power: day.day_wind_power,
+                  night_wind_direction: day.night_wind_direction,
+                  night_wind_power: day.night_wind_power,
+                  aqi: dayAqi ? dayAqi.aqi : null,
+                  aqi_level: day.aqi_level,
+                  air_quality: dayAqi ? dayAqi.quality : '',
+                  day_weather_icon: day.day_weather_url,
+                  night_weather_icon: day.night_weather_url,
+                }
+              })
             : [],
           sunrise_sunset: Array.isArray(weatherData.rise)
             ? weatherData.rise.slice(0, Math.min(days, 15)).map((day) => {
@@ -627,6 +631,9 @@ class ServiceWeather {
     const today = data.forecast?.[0]
     const pollutants = data.air_pollutants || {}
     const updated = this.parseUapiReportTime(data.report_time)
+    // 空气质量缺失时 UAPI 用哨兵值占位（实测 aqi=9999、aqi_category="-"），
+    // 不拦掉会被前端渲染成「- 9999」，文本/markdown 输出还会误判成严重污染
+    const aqi = this.normalizeAqi(data.aqi, data.aqi_category)
 
     const province = data.province || ''
     const city = data.city || location
@@ -674,25 +681,24 @@ class ServiceWeather {
             night_weather_icon: '',
           }
         : null,
-      air_quality:
-        data.aqi != null
-          ? {
-              aqi: data.aqi,
-              level: data.aqi_level ?? 0,
-              quality: data.aqi_category || '',
-              pm25: pollutants.pm25 ?? 0,
-              pm10: pollutants.pm10 ?? 0,
-              co: pollutants.co ?? 0,
-              no2: pollutants.no2 ?? 0,
-              o3: pollutants.o3 ?? 0,
-              so2: pollutants.so2 ?? 0,
-              // UAPI 不提供全国排名，置 0 表示无数据（markdown 输出会跳过这一段）
-              rank: 0,
-              total_cities: 0,
-              updated: updated.formatted,
-              updated_at: updated.timestamp,
-            }
-          : null,
+      air_quality: aqi
+        ? {
+            aqi: aqi.aqi,
+            level: data.aqi_level ?? 0,
+            quality: aqi.quality,
+            pm25: pollutants.pm25 ?? 0,
+            pm10: pollutants.pm10 ?? 0,
+            co: pollutants.co ?? 0,
+            no2: pollutants.no2 ?? 0,
+            o3: pollutants.o3 ?? 0,
+            so2: pollutants.so2 ?? 0,
+            // UAPI 不提供全国排名，置 0 表示无数据（markdown 输出会跳过这一段）
+            rank: 0,
+            total_cities: 0,
+            updated: updated.formatted,
+            updated_at: updated.timestamp,
+          }
+        : null,
       sunrise:
         today?.sunrise && today?.sunset
           ? (() => {
@@ -744,11 +750,23 @@ class ServiceWeather {
             uv_index: f.uv_index ?? null,
             sunrise: f.sunrise || '',
             sunset: f.sunset || '',
-            aqi: data.aqi ?? null,
-            air_quality: data.aqi_category || '',
+            aqi: aqi ? aqi.aqi : null,
+            air_quality: aqi ? aqi.quality : '',
           }))
         : [],
     }
+  }
+
+  /**
+   * 空气质量有效性归一：缺失时上游会用哨兵值占位——UAPI 实测返回 aqi=9999、
+   * aqi_category="-"；腾讯偶发 -9999。直接透出会渲染成「- 9999」，参与分档
+   * 还会误判成严重污染。无效一律置 null，前端 / 文本 / markdown 共用同一口径。
+   */
+  private normalizeAqi(raw: unknown, category?: unknown): { aqi: number; quality: string } | null {
+    const n = Number(raw)
+    if (!Number.isFinite(n) || n <= 0 || n > 500) return null
+    const q = typeof category === 'string' ? category.trim() : ''
+    return { aqi: Math.round(n), quality: /^[-—–\s]*$/.test(q) ? '' : q }
   }
 
   /** UAPI 温度是浮点（国际城市如 Tokyo 21.5），旧链路是整数：统一成整数避免精度/类型不一致 */
@@ -862,6 +880,7 @@ class ServiceWeather {
     }
 
     const today = weatherData.forecast_24h?.[0]
+    const aqi = airData.air ? this.normalizeAqi(airData.air.aqi, airData.air.aqi_name) : null
 
     return {
       location: {
@@ -895,23 +914,24 @@ class ServiceWeather {
             night_weather_icon: today.night_weather_url,
           }
         : null,
-      air_quality: airData.air
-        ? {
-            aqi: airData.air.aqi,
-            level: airData.air.aqi_level,
-            quality: airData.air.aqi_name,
-            pm25: this.safeParseInt(airData.air.pm25),
-            pm10: this.safeParseInt(airData.air.pm10),
-            co: this.safeParseFloat(airData.air.co),
-            no2: this.safeParseInt(airData.air.no2),
-            o3: this.safeParseInt(airData.air.o3),
-            so2: this.safeParseInt(airData.air.so2),
-            rank: airData.air.rank,
-            total_cities: airData.air.total,
-            updated: this.formatUpdateTime(airData.air.update_time),
-            updated_at: new Date(this.formatUpdateTime(airData.air.update_time)).getTime(),
-          }
-        : null,
+      air_quality:
+        airData.air && aqi
+          ? {
+              aqi: aqi.aqi,
+              level: airData.air.aqi_level,
+              quality: aqi.quality,
+              pm25: this.safeParseInt(airData.air.pm25),
+              pm10: this.safeParseInt(airData.air.pm10),
+              co: this.safeParseFloat(airData.air.co),
+              no2: this.safeParseInt(airData.air.no2),
+              o3: this.safeParseInt(airData.air.o3),
+              so2: this.safeParseInt(airData.air.so2),
+              rank: airData.air.rank,
+              total_cities: airData.air.total,
+              updated: this.formatUpdateTime(airData.air.update_time),
+              updated_at: new Date(this.formatUpdateTime(airData.air.update_time)).getTime(),
+            }
+          : null,
       sunrise: weatherData.rise?.[0]
         ? (() => {
             const sunriseData = this.formatSunriseTime(weatherData.rise[0].time, weatherData.rise[0].sunrise)
@@ -1216,8 +1236,9 @@ class ServiceWeather {
       result.daily_forecast.forEach((day) => {
         const date = day.date.slice(-2) + '日'
         const temp = `${day.min_temperature}-${day.max_temperature}°`
-        const aqi = day.aqi <= 50 ? '😊' : day.aqi <= 100 ? '😐' : '😷'
-        lines.push(`${date} ${day.day_condition} ${temp} ${aqi}${day.aqi}`)
+        // AQI 缺失（上游哨兵值已被归一为 null）时不输出空气段，避免拼出「null」
+        const aqi = day.aqi != null ? `${day.aqi <= 50 ? '😊' : day.aqi <= 100 ? '😐' : '😷'}${day.aqi}` : ''
+        lines.push(`${date} ${day.day_condition} ${temp}${aqi ? ` ${aqi}` : ''}`)
       })
     }
 
@@ -1295,8 +1316,12 @@ class ServiceWeather {
       sections.push(
         `## 未来${result.daily_forecast.length}天预报\n\n${result.daily_forecast
           .map((day) => {
-            const aqiEmoji = day.aqi <= 50 ? '😊' : day.aqi <= 100 ? '😐' : day.aqi <= 150 ? '😟' : '😷'
-            return `### ${day.date}\n\n**白天**: ${day.day_condition} | **夜间**: ${day.night_condition}\n\n🌡️ **${day.min_temperature}°C ~ ${day.max_temperature}°C**\n\n- 💨 **白天风力**: ${day.day_wind_direction}${day.day_wind_power}\n- 🌙 **夜间风力**: ${day.night_wind_direction}${day.night_wind_power}\n- ${aqiEmoji} **空气质量**: ${day.air_quality} (AQI ${day.aqi})`
+            const aqi = day.aqi
+            const aqiLine =
+              aqi != null
+                ? `\n- ${aqi <= 50 ? '😊' : aqi <= 100 ? '😐' : aqi <= 150 ? '😟' : '😷'} **空气质量**: ${day.air_quality} (AQI ${aqi})`
+                : ''
+            return `### ${day.date}\n\n**白天**: ${day.day_condition} | **夜间**: ${day.night_condition}\n\n🌡️ **${day.min_temperature}°C ~ ${day.max_temperature}°C**\n\n- 💨 **白天风力**: ${day.day_wind_direction}${day.day_wind_power}\n- 🌙 **夜间风力**: ${day.night_wind_direction}${day.night_wind_power}${aqiLine}`
           })
           .join('\n\n---\n\n')}`,
       )

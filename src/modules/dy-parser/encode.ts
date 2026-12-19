@@ -230,7 +230,7 @@ export function get_ab(dpf: string, ua: string): string {
               this.chunk = this.chunk.concat(r)
             } else {
               this.chunk = this.chunk.concat(r.slice(0, e))
-              for (; this.chunk.length >= 64; ) {
+              for (; this.chunk.length >= 64;) {
                 this._compress(this.chunk)
                 if (e < r.length) {
                   this.chunk = r.slice(e, Math.min(e + 64, r.length))

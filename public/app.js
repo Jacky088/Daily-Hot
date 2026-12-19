@@ -952,13 +952,41 @@ const CAT_ICONS = {
     '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M6 6h10"/><path d="M6 10h10"/></svg>',
 }
 
+// Hero 背景：只加载当前主题那一张（原先两张都 loading="eager"，另一张 opacity:0 也照下不误），
+// 并提供 800w 变体给窄屏——手机上 Hero 只有 ~358px 宽，没必要拉 1376px 原图。
+// 切换主题时由 syncHeroBackground() 在过渡层遮罩下换图（见下方主题切换逻辑）。
+function heroBgInfo(theme) {
+  const dark = theme === 'dark'
+  const name = dark ? 'hero-sunset-bg' : 'hero-morning-bg'
+  return {
+    cls: dark ? 'hero-bg-sunset' : 'hero-bg-morning',
+    src: `/${name}.webp`,
+    srcset: `/${name}-800.webp 800w, /${name}.webp 1376w`,
+  }
+}
+// sizes：桌面 dpr1 用 800w、dpr2 用 1376w；≤820px 显式封顶到 250px，
+// 让 3x 手机也稳定选 800w 变体（358px 显示宽下仍有 2.2x 密度，足够清晰），
+// 否则 DPR3 会按 358×3=1074px 去拉 1376w 原图（多 46KB）
+const HERO_BG_SIZES = '(max-width: 820px) 250px, (max-width: 1280px) 100vw, 700px'
+function syncHeroBackground() {
+  const info = heroBgInfo(document.documentElement.dataset.theme)
+  document.querySelectorAll('.hero-bg-img').forEach((img) => {
+    img.classList.toggle('hero-bg-sunset', info.cls === 'hero-bg-sunset')
+    img.classList.toggle('hero-bg-morning', info.cls === 'hero-bg-morning')
+    if (img.getAttribute('src') !== info.src) {
+      img.setAttribute('src', info.src)
+      img.setAttribute('srcset', info.srcset)
+    }
+  })
+}
+
 function buildHero() {
   const el = document.createElement('section')
   el.className = 'hero hero-sunset'
+  const bg = heroBgInfo(document.documentElement.dataset.theme)
   el.innerHTML = `
     <div class="hero-bg-art" aria-hidden="true">
-      <img class="hero-bg-img hero-bg-morning" src="/hero-morning-bg.webp" alt="" loading="eager" decoding="async">
-      <img class="hero-bg-img hero-bg-sunset" src="/hero-sunset-bg.webp" alt="" loading="eager" decoding="async">
+      <img class="hero-bg-img ${bg.cls}" src="${bg.src}" srcset="${bg.srcset}" sizes="${HERO_BG_SIZES}" alt="" loading="eager" decoding="async">
       <div class="hero-bg-overlay"></div>
     </div>
     <div class="hero-main">
@@ -1023,6 +1051,15 @@ function weatherHost() {
   const w = window.innerWidth
   if (w > HW_RAIL_MIN_WIDTH) return document.getElementById('railWeather')
   return document.getElementById('sbWeather')
+}
+
+// 窄屏（≤900px）下天气卡住在默认收起的抽屉里：抽屉没开时先不落 DOM——
+// 否则卡片里的 3D 图标/地貌图会在用户还没打开菜单时就 eager 下载。
+// 抽屉打开时 setSidebarOpen() 会调 restoreHeroWeather() 按当前状态补画。
+function weatherInClosedDrawer() {
+  if (!MQ_DRAWER.matches) return false
+  const shell = document.getElementById('appShell')
+  return !(shell && shell.classList.contains('sidebar-open'))
 }
 
 // 把卡片搬进当前宿主，返回它此刻是否落在页面里。
@@ -1178,20 +1215,23 @@ function hwPrecipLevel(d, kind) {
 // 「最稀的一帧也还看得出在下」反推基数，再让档位往上翻：
 // 相邻档位差约 1.4~1.5 倍、首尾差约 3.2 倍，截图里一眼能分出小雨和暴雨
 const HW_PRECIP = {
+  // 雨：细长雨丝（宽 0.5~1.1px、长 7~18px），冷白色 + 头亮尾淡的线性渐变。
+  // 旧版是 rx 1.2~2 的纯白椭圆（2.4~4px 宽、不透明度最高 0.95），在 148px 高的卡片里
+  // 读起来像白色米粒/雪粒；改成细丝后颗数压到约一半，靠细、长、快表现雨势。
   rain: {
-    front: { w: 360, h: 160, n: [15, 21, 32, 48], rx: [1.2, 2.0], op: [0.5, 0.95] },
-    back: { w: 300, h: 160, n: [8, 11, 17, 26], rx: [0.85, 1.35], op: [0.26, 0.58] },
+    front: { w: 360, h: 160, n: [8, 11, 16, 24], rw: [0.7, 1.1], rh: [11, 18], op: [0.34, 0.52] },
+    back: { w: 300, h: 160, n: [6, 8, 12, 18], rw: [0.5, 0.8], rh: [7, 12], op: [0.14, 0.26] },
   },
   snow: {
     front: { w: 360, h: 160, n: [10, 15, 22, 32], s: [0.85, 1.5], op: [0.55, 0.95] },
     back: { w: 300, h: 160, n: [5, 8, 12, 17], s: [0.6, 1.0], op: [0.3, 0.6] },
   },
 }
-// 下落速度：沿用改造前那套动画的实测速度，保证「快慢手感」不变，只是图块变高了
-// 雨：前层 96px/4.2s ≈ 23 px/s，后层 68px/6.4s ≈ 10.6 px/s
-// 雪：前层 80px/15s ≈ 5.3 px/s，后层 54px/21s ≈ 2.6 px/s
+// 下落速度（px/s）。雨要落得快才像雨：旧速度 23 / 10.6 px/s 走完 160px 要 7s / 15s，
+// 慢得和雪花一个量级，也是它读起来像飘雪的原因之一。现在前层 80、后层 45：
+// 小雨一循环约 2.3s / 4.1s，暴雨约 1.4s / 2.6s。雪保持原速（轻飘慢落）。
 // 档位倍率：雨越大落得越快，雪同理（暴雪比小雪急）
-const HW_PRECIP_SPEED = { rain: { front: 23, back: 10.6 }, snow: { front: 5.3, back: 2.6 } }
+const HW_PRECIP_SPEED = { rain: { front: 80, back: 45 }, snow: { front: 5.3, back: 2.6 } }
 const HW_PRECIP_RATE = [0.87, 1, 1.16, 1.39]
 
 // 图块按 种类:层:档位 缓存。天气卡每次重绘都会重建 DOM，
@@ -1209,16 +1249,29 @@ function hwPrecipTile(kind, layer, level) {
   const parts = []
 
   if (kind === 'rain') {
+    // 头亮尾淡的渐变只定义一次（objectBoundingBox 坐标，每根雨丝各自拉伸）：
+    // 底端是落点/头部最亮，向上拖尾渐隐到透明
+    parts.push(
+      '<defs><linearGradient id="r" x1="0" y1="1" x2="0" y2="0">' +
+        '<stop offset="0" stop-color="#f2f8ff" stop-opacity="1"/>' +
+        '<stop offset="0.35" stop-color="#dcebff" stop-opacity="0.7"/>' +
+        '<stop offset="1" stop-color="#dcebff" stop-opacity="0"/>' +
+        '</linearGradient></defs>',
+    )
     for (let i = 0; i < count; i++) {
-      const rx = rnd(cfg.rx[0], cfg.rx[1])
-      // 长宽比随机：雨滴做更修长流线的纵向延伸（3.2~4.6 倍），在倾角旋转下形成极具动势的细雨丝
-      const ry = rx * rnd(3.2, 4.6)
-      // 内缩 2px：保证整颗雨滴落在图块内（见上面第 2 条约束）
-      const cx = rnd(rx + 2, cfg.w - rx - 2)
-      const cy = rnd(ry + 2, cfg.h - ry - 2)
+      const rw = rnd(cfg.rw[0], cfg.rw[1])
+      const rh = rnd(cfg.rh[0], cfg.rh[1])
+      // 每颗自带 ±3° 抖动：整层已有 -10° 倾角，若全部严格平行会像印刷排线
+      const ang = rnd(-3, 3)
+      // 旋转后仍完整落在图块内（半高 + 2.5px 余量对 x/y 都足够保守），
+      // 保证下落循环接缝处不会出现「半根雨丝」
+      const margin = rh / 2 + 2.5
+      const cx = rnd(margin, cfg.w - margin)
+      const cy = rnd(margin, cfg.h - margin)
       parts.push(
-        `<ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rx.toFixed(2)}" ry="${ry.toFixed(2)}"` +
-          ` fill="#fff" fill-opacity="${rnd(cfg.op[0], cfg.op[1]).toFixed(2)}"/>`,
+        `<rect x="${(-rw / 2).toFixed(2)}" y="${(-rh / 2).toFixed(2)}" width="${rw.toFixed(2)}" height="${rh.toFixed(2)}"` +
+          ` rx="${(rw / 2).toFixed(2)}" fill="url(#r)" opacity="${rnd(cfg.op[0], cfg.op[1]).toFixed(2)}"` +
+          ` transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)}) rotate(${ang.toFixed(1)})"/>`,
       )
     }
   } else {
@@ -1268,18 +1321,16 @@ function applyHeroWeatherFx(box) {
   ].forEach(([slot, layer]) => {
     const el = fx.querySelector(`i:nth-of-type(${slot})`)
     if (!el) return
-    el.style.backgroundImage = `url("${hwPrecipTile(pk, layer, level)}")`
+    // 图块与时长都走 CSS 变量：下落动画挂在 ::before 上（i 自己只负责倾角/摆动），
+    // 内联写 backgroundImage / animationDuration 作用不到伪元素，必须用变量透传
+    el.style.setProperty('--tile', `url("${hwPrecipTile(pk, layer, level)}")`)
     // 时长 = 图块高度 ÷ (基准速度 × 档位倍率)。
     // 这里的高度、CSS 的 background-size 高度、keyframes 的位移量**必须三处一致**：
     // 位移量比图块高度小一截，循环接缝处就会「跳一下」；比它大则每次循环漏掉一段。
     // 改任一处都要同时改另外两处（tilecheck / raincheck 会校验这一点）。
     const fallDur = (HW_PRECIP[pk][layer].h / (HW_PRECIP_SPEED[pk][layer] * rate)).toFixed(1)
-    if (pk === 'snow') {
-      const swayDur = slot === 3 ? '8s' : '13s'
-      el.style.animationDuration = `${fallDur}s, ${swayDur}`
-    } else {
-      el.style.animationDuration = `${fallDur}s`
-    }
+    el.style.setProperty('--fall', `${fallDur}s`)
+    if (pk === 'snow') el.style.setProperty('--sway', slot === 3 ? '8s' : '13s')
   })
 }
 
@@ -1288,15 +1339,15 @@ function applyHeroWeatherFx(box) {
 // 会出云的天气：多云 / 阴 / 雨 / 雪 / 雷（雾霾走自己的雾带，不叠云）
 // 统一 3D 气象图标资源映射（确保晴、月、多云、阴、雨、雷、雪全局风格一致）
 function hwWeatherIconSrc(kind, isDay) {
-  if (kind === 'sun') return '/sun-3d.png'
-  if (kind === 'moon') return '/moon-3d.png'
-  if (kind === 'cloudy') return isDay ? '/sun-cloud-3d.png' : '/cloud-3d.png'
-  if (kind === 'overcast') return '/cloud-3d.png'
-  if (kind === 'rain') return '/rain-3d.png'
-  if (kind === 'thunder') return '/thunder-3d.png'
-  if (kind === 'snow') return '/snow-3d.png'
-  if (kind === 'fog') return '/cloud-3d.png'
-  return isDay ? '/sun-cloud-3d.png' : '/moon-3d.png'
+  if (kind === 'sun') return '/sun-3d.webp'
+  if (kind === 'moon') return '/moon-3d.webp'
+  if (kind === 'cloudy') return isDay ? '/sun-cloud-3d.webp' : '/cloud-3d.webp'
+  if (kind === 'overcast') return '/cloud-3d.webp'
+  if (kind === 'rain') return '/rain-3d.webp'
+  if (kind === 'thunder') return '/thunder-3d.webp'
+  if (kind === 'snow') return '/snow-3d.webp'
+  if (kind === 'fog') return '/cloud-3d.webp'
+  return isDay ? '/sun-cloud-3d.webp' : '/moon-3d.webp'
 }
 
 function heroWeatherHtml(d, editing) {
@@ -1311,21 +1362,28 @@ function heroWeatherHtml(d, editing) {
   const kind = hwFxKind(d)
   const isDay = hwIsDay(d)
 
-  // 底部一行附加信息：今日区间 + 空气质量（无 AQI 时退回湿度）
+  // 底部一行附加信息：今日区间 + 空气质量（AQI 无效/缺失时退回湿度；都没有就只留区间）
   const bits = []
   if (Number.isFinite(t.min_temperature) && Number.isFinite(t.max_temperature))
     bits.push(`${t.min_temperature}° ~ ${t.max_temperature}°`)
   else bits.push('15° ~ 24°')
 
-  if (a.aqi != null) bits.push(a.quality ? `${a.quality} ${a.aqi}` : `AQI ${a.aqi}`)
-  else if (w.humidity != null) bits.push(`湿度 ${w.humidity}%`)
-  else bits.push('良 52')
+  // 上游空气质量缺失时会用哨兵值占位（UAPI 实测 aqi=9999、quality="-"），
+  // 以前直接拼成「- 9999」显示出来。这里统一校验：数值必须在 (0, 500]，质量文案去掉占位符
+  const aqiVal = Number(a.aqi)
+  const aqiOk = Number.isFinite(aqiVal) && aqiVal > 0 && aqiVal <= 500
+  const aqiQuality = typeof a.quality === 'string' && !/^[-—–\s]*$/.test(a.quality) ? a.quality.trim() : ''
+  if (aqiOk) bits.push(aqiQuality ? `${aqiQuality} ${Math.round(aqiVal)}` : `AQI ${Math.round(aqiVal)}`)
+  else {
+    const hum = Number(w.humidity)
+    if (Number.isFinite(hum) && hum >= 0 && hum <= 100) bits.push(`湿度 ${Math.round(hum)}%`)
+  }
 
   const tempVal = w.temperature != null ? String(w.temperature) : '17'
 
   // 下方常驻微缩沙丘地貌（无论晴、阴、雨、雪、夜间均常驻显示）
   const terrainHtml = `<div class="hw-terrain hw-terrain-${kind} ${isDay ? 'is-day' : 'is-night'}" aria-hidden="true">
-      <img class="hw-terrain-img" src="/weather-sunny-bg.webp" alt="" loading="eager" decoding="async">
+      <img class="hw-terrain-img" src="/weather-terrain.webp" alt="" loading="eager" decoding="async">
     </div>`
 
   // 统一 3D 气象图标（上方浮动展示）
@@ -1378,6 +1436,11 @@ function paintHeroWeather() {
   // 宿主就绪后由 restoreHeroWeather() 重新贴回，不会丢
   heroWeatherState = 'ready'
   const box = heroWeatherNode()
+  // 抽屉收起时只记状态、不落图片 DOM（打开抽屉时由 restoreHeroWeather 补画）
+  if (weatherInClosedDrawer()) {
+    box.hidden = true
+    return
+  }
   box.innerHTML = heroWeatherHtml(heroWeather, heroWeatherEditing)
   box.style.background = hwSkyGradient(heroWeather)
   // 雨滴 / 雪花的随机图块必须赶在绘制之后、绑定之前注入：
@@ -1543,12 +1606,17 @@ function paintHeroWeatherLoading() {
   if (heroWeather) return
   heroWeatherState = 'loading'
   const box = heroWeatherNode()
+  // 同 paintHeroWeather：抽屉收起时连占位骨架（含云图/地貌图）也不落 DOM
+  if (weatherInClosedDrawer()) {
+    box.hidden = true
+    return
+  }
   box.innerHTML = `
     <div class="hw-terrain hw-terrain-loading is-day" aria-hidden="true">
-      <img class="hw-terrain-img" src="/weather-sunny-bg.webp" alt="" loading="eager" decoding="async">
+      <img class="hw-terrain-img" src="/weather-terrain.webp" alt="" loading="eager" decoding="async">
     </div>
     <div class="hw-icon-3d hw-icon-overcast" aria-hidden="true">
-      <img class="hw-icon-img" src="/cloud-3d.png" alt="" loading="eager">
+      <img class="hw-icon-img" src="/cloud-3d.webp" alt="" loading="eager">
     </div>
     <div class="hw-content">
       <div class="hw-top-block">
@@ -3560,7 +3628,7 @@ function init() {
   function syncThemeUI() {
     const isDark = document.documentElement.dataset.theme === 'dark'
     if (themeColorMeta) {
-      themeColorMeta.content = isDark ? '#14101a' : '#f97316'
+      themeColorMeta.content = isDark ? '#141210' : '#b8372a'
     }
     if (themeLabel) {
       themeLabel.textContent = isDark ? '深色模式' : '浅色模式'
@@ -3767,25 +3835,33 @@ function init() {
     })
   }
 
-  // 闲时预挂载天象过渡层并预解码山体前景图，避免首次切换主题时集中光栅化掉帧
+  // 天象过渡层改为「按需预热」：原先空闲时预挂载整屏 overlay 并预解码山体图，
+  // 等于每次打开页面都为「可能永远不点的主题切换」付出一张整屏图（78KB）+ 一层大 DOM。
+  // 现在改为指针悬停 / 触摸 / 聚焦主题按钮时才预热，点下去时通常已就绪；
+  // 首次直接点击则当场预热后立即开播——山体图层在动画前段才淡入，通常来得及。
+  let themeOverlayWarmed = false
   const warmThemeOverlay = () => {
+    if (themeOverlayWarmed) return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const img = new Image()
-    img.src = '/hero-morning-fg.webp'
-    if (typeof img.decode === 'function') img.decode().catch(() => {})
+    themeOverlayWarmed = true
     ensureThemeOverlay()
   }
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(warmThemeOverlay, { timeout: 2500 })
-  else setTimeout(warmThemeOverlay, 1500)
-
-  $('#themeToggle').onclick = () => {
-    const cur = document.documentElement.dataset.theme
-    const next = cur === 'dark' ? 'light' : 'dark'
-    triggerThemeTransition(next, () => {
-      document.documentElement.dataset.theme = next
-      localStorage.setItem('theme', next)
-      syncThemeUI()
-    })
+  const themeToggleBtn = $('#themeToggle')
+  if (themeToggleBtn) {
+    ;['pointerenter', 'touchstart', 'focus'].forEach((ev) =>
+      themeToggleBtn.addEventListener(ev, warmThemeOverlay, { once: true, passive: true }),
+    )
+    themeToggleBtn.onclick = () => {
+      warmThemeOverlay()
+      const cur = document.documentElement.dataset.theme
+      const next = cur === 'dark' ? 'light' : 'dark'
+      triggerThemeTransition(next, () => {
+        document.documentElement.dataset.theme = next
+        localStorage.setItem('theme', next)
+        syncThemeUI()
+        syncHeroBackground()
+      })
+    }
   }
 
   // 系统主题跟随：仅在用户没手动切换过主题时生效（手动切换会写入 localStorage，视为固定偏好）。
@@ -3798,6 +3874,7 @@ function init() {
     if (document.documentElement.dataset.theme === next) return
     document.documentElement.dataset.theme = next
     syncThemeUI()
+    syncHeroBackground()
   }
   if (systemDarkMQ.addEventListener) systemDarkMQ.addEventListener('change', followSystemTheme)
   else if (systemDarkMQ.addListener) systemDarkMQ.addListener(followSystemTheme)
@@ -4462,6 +4539,8 @@ function init() {
     }
     appShell.classList.toggle('sidebar-open', shouldOpen)
     if (sbToggle) sbToggle.setAttribute('aria-expanded', String(shouldOpen))
+    // 抽屉展开后补画天气卡：收起期间它只记状态没落 DOM（避免隐藏时预下载图片）
+    if (shouldOpen) restoreHeroWeather()
     // 抽屉展开时锁住页面滚动，避免背后的列表跟着手指跑
     document.body.classList.toggle('sb-locked', shouldOpen)
     if (!sbMask) return
@@ -6079,13 +6158,13 @@ let openWeatherModal = (window.openWeatherModal = () => {})
 
 function getWeather3dIcon(cond = '') {
   const c = String(cond).toLowerCase()
-  if (c.includes('雷')) return '/thunder-3d.png'
-  if (c.includes('雪')) return '/snow-3d.png'
-  if (c.includes('雨')) return '/rain-3d.png'
-  if (c.includes('阴') || c.includes('雾') || c.includes('霾')) return '/cloud-3d.png'
-  if (c.includes('云')) return '/sun-cloud-3d.png'
-  if (c.includes('晴')) return '/sun-3d.png'
-  return '/sun-cloud-3d.png'
+  if (c.includes('雷')) return '/thunder-3d.webp'
+  if (c.includes('雪')) return '/snow-3d.webp'
+  if (c.includes('雨')) return '/rain-3d.webp'
+  if (c.includes('阴') || c.includes('雾') || c.includes('霾')) return '/cloud-3d.webp'
+  if (c.includes('云')) return '/sun-cloud-3d.webp'
+  if (c.includes('晴')) return '/sun-3d.webp'
+  return '/sun-cloud-3d.webp'
 }
 
 function normalizeForecastDay(d, idx) {
@@ -6123,8 +6202,12 @@ function normalizeForecastDay(d, idx) {
   const windPow = d.wind_power || d.day_wind_power || ''
   const windText = [windDir, windPow].filter(Boolean).join(' ') || '微风'
 
-  const aqiVal = d.aqi != null ? d.aqi : null
-  const aqiText = d.air_quality || (aqiVal != null ? (aqiVal <= 50 ? '优' : aqiVal <= 100 ? '良' : '轻度') : '')
+  // 同上：AQI 哨兵值（9999 / -9999 / quality "-"）视同无数据，不参与分档与展示
+  const aqiNum = Number(d.aqi)
+  const aqiVal = Number.isFinite(aqiNum) && aqiNum > 0 && aqiNum <= 500 ? Math.round(aqiNum) : null
+  const aqiQuality = typeof d.air_quality === 'string' && !/^[-—–\s]*$/.test(d.air_quality) ? d.air_quality.trim() : ''
+  const aqiText =
+    aqiVal != null ? aqiQuality || (aqiVal <= 50 ? '优' : aqiVal <= 100 ? '良' : aqiVal <= 150 ? '轻度' : '污染') : ''
   const aqiLevel = aqiVal != null ? (aqiVal <= 50 ? 1 : aqiVal <= 100 ? 2 : aqiVal <= 150 ? 3 : 4) : 1
 
   return {
@@ -6196,9 +6279,23 @@ function initWeatherModal() {
     const curCond = w.condition || t.day_condition || '晴'
     const minTemp = t.min_temperature != null ? t.min_temperature : '--'
     const maxTemp = t.max_temperature != null ? t.max_temperature : '--'
-    const aqiVal = a.aqi != null ? a.aqi : '--'
-    const aqiQuality = a.quality || '良'
-    const aqiLevel = a.level || (aqiVal <= 50 ? 1 : aqiVal <= 100 ? 2 : aqiVal <= 150 ? 3 : 4)
+    // AQI 有效性校验同 heroWeatherHtml：哨兵值 9999 / -9999 / quality "-" 一律按无数据显示
+    const aqiNum = Number(a.aqi)
+    const aqiValid = Number.isFinite(aqiNum) && aqiNum > 0 && aqiNum <= 500
+    const aqiVal = aqiValid ? Math.round(aqiNum) : '--'
+    const aqiQuality =
+      typeof a.quality === 'string' && !/^[-—–\s]*$/.test(a.quality)
+        ? a.quality.trim()
+        : aqiValid
+          ? aqiVal <= 50
+            ? '优'
+            : aqiVal <= 100
+              ? '良'
+              : aqiVal <= 150
+                ? '轻度'
+                : '污染'
+          : ''
+    const aqiLevel = aqiValid ? a.level || (aqiVal <= 50 ? 1 : aqiVal <= 100 ? 2 : aqiVal <= 150 ? 3 : 4) : 0
 
     const rawList =
       Array.isArray(data.forecast_7d) && data.forecast_7d.length > 0
@@ -8042,7 +8139,7 @@ function renderHomeList() {
 
         const hotTip =
           homeFilter === 'all' && it.hot_text ? ` title="${esc(it.source_name + '原始热度 ' + it.hot_text)}"` : ''
-        const hot = `<span class="hl-hot-flame"${hotTip}><svg viewBox="0 0 24 24" class="flame-svg" width="13" height="13" fill="#ff5e3a"><path d="M12 23c6.075 0 11-4.925 11-11 0-4.04-2.19-7.57-5.46-9.5-.47-.28-1.07.08-1.04.62.24 3.7-2.31 6.88-5.5 6.88-2.21 0-4-1.79-4-4 0-.85.27-1.63.73-2.28.32-.45-.04-1.07-.58-.95C4.24 3.48 2 6.98 2 11.08 2 17.66 6.48 23 12 23z"/></svg><span>${esc(hotNum)}</span></span>`
+        const hot = `<span class="hl-hot-flame"${hotTip}><svg viewBox="0 0 24 24" class="flame-svg" width="13" height="13" fill="currentColor"><path d="M12 23c6.075 0 11-4.925 11-11 0-4.04-2.19-7.57-5.46-9.5-.47-.28-1.07.08-1.04.62.24 3.7-2.31 6.88-5.5 6.88-2.21 0-4-1.79-4-4 0-.85.27-1.63.73-2.28.32-.45-.04-1.07-.58-.95C4.24 3.48 2 6.98 2 11.08 2 17.66 6.48 23 12 23z"/></svg><span>${esc(hotNum)}</span></span>`
 
         const brandCover = getBrandCover(it.source)
         const thumbInner = it.cover
@@ -9426,9 +9523,11 @@ function rWeather(d, c) {
   if (w.precipitation != null) stats.push(['🌧️', '降水', `${w.precipitation} mm`])
   if (stats.length)
     h += `<div class="wx-grid">${stats.map(([ic, k, v]) => `<div class="wx-stat"><span class="wx-stat-ic">${ic}</span><div class="wx-stat-tx"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div></div>`).join('')}</div>`
-  if (a.aqi != null) {
+  const aqiNum = Number(a.aqi)
+  if (Number.isFinite(aqiNum) && aqiNum > 0 && aqiNum <= 500) {
+    const aqiQ = typeof a.quality === 'string' && !/^[-—–\s]*$/.test(a.quality) ? a.quality.trim() : ''
     h += `<div class="wx-aqi-panel">
-      <span class="wx-aqi-badge" style="background:${aqiColors[a.level] || '#6b7280'}">${esc(a.quality || '')}<b>${esc(String(a.aqi))}</b></span>
+      <span class="wx-aqi-badge" style="background:${aqiColors[a.level] || '#6b7280'}">${esc(aqiQ)}<b>${esc(String(Math.round(aqiNum)))}</b></span>
       <div class="wx-aqi-vals">
         <span>PM2.5 <b>${esc(String(a.pm25 ?? '-'))}</b></span>
         <span>PM10 <b>${esc(String(a.pm10 ?? '-'))}</b></span>
