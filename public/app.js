@@ -3628,7 +3628,7 @@ function init() {
   function syncThemeUI() {
     const isDark = document.documentElement.dataset.theme === 'dark'
     if (themeColorMeta) {
-      themeColorMeta.content = isDark ? '#141210' : '#b8372a'
+      themeColorMeta.content = isDark ? '#12100e' : '#ad2f1c'
     }
     if (themeLabel) {
       themeLabel.textContent = isDark ? '深色模式' : '浅色模式'

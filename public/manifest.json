@@ -4,8 +4,8 @@
   "description": "聚合 40+ 数据源的热榜聚合面板",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#141210",
-  "theme_color": "#b8372a",
+  "background_color": "#12100e",
+  "theme_color": "#ad2f1c",
   "icons": [
     {
       "src": "/apple-touch-icon.png",

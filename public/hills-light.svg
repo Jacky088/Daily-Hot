@@ -1,0 +1,10 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 180' preserveAspectRatio='none'>
+<defs>
+<linearGradient id='f' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#8d7a5f' stop-opacity='0.16'/><stop offset='1' stop-color='#8d7a5f' stop-opacity='0'/></linearGradient>
+<linearGradient id='m' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#6f5b41' stop-opacity='0.2'/><stop offset='1' stop-color='#6f5b41' stop-opacity='0'/></linearGradient>
+<linearGradient id='n' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#4f3f2b' stop-opacity='0.24'/><stop offset='1' stop-color='#4f3f2b' stop-opacity='0'/></linearGradient>
+</defs>
+<path d='M0 180 V112 C36 104 66 82 106 78 C146 74 172 100 214 108 C256 116 292 84 338 76 C384 68 420 98 470 108 C520 118 566 98 612 90 C624 88 632 86 640 84 V180 Z' fill='url(#f)'/>
+<path d='M0 180 V136 C48 130 84 108 130 108 C176 108 206 132 252 140 C300 148 330 118 380 112 C430 106 462 132 512 138 C562 144 604 128 640 122 V180 Z' fill='url(#m)'/>
+<path d='M0 180 V154 C60 148 98 134 152 136 C206 138 242 156 298 160 C354 164 394 144 450 142 C506 140 562 154 640 150 V180 Z' fill='url(#n)'/>
+</svg>
