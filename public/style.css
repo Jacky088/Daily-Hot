@@ -15634,11 +15634,15 @@ select.tool-input-txt {
 }
 
 /* ================================================================
-   全屏主题切换扁平卡通矢量过渡动画（浅色变深色：日落；深色变浅色：日升）
-   桌面端 + 移动端全面自适应；纯扁平矢量插画风格，层次分明，生动可爱。
+   全屏主题过渡动画「一纸昼夜 · 墨染山河」（浅 → 深：日暮；深 → 浅：破晓）
+   ----------------------------------------------------------------
+   日暮：宣纸昼景（朱砂日轮 + 淡墨远山）→ 墨潮自下漫起 → 玄墨夜山 / 缃金月 / 星子 → 落印「暮」
+   破晓：玄墨夜景 → 晨光潮自下漫起 → 宣纸昼景（朱砂日轮 + 淡墨远山）→ 落印「晓」
+   全程只动 transform / opacity；素材均为静态预渲染（墨潮 WebP / 远山 SVG / 印章遮罩），
+   层序与关键帧见下方 ttc-* 段；app.js 的 TOTAL_MS 与 --tto-total 共用同一条 2s 时钟。
    ================================================================ */
 :root {
-  /* 天象时间轴总长。app.js 的 TOTAL_MS 与它共用一条时钟，改这里必须同步改 JS。
+  /* 过渡时间轴总长。app.js 的 TOTAL_MS 与它共用一条时钟，改这里必须同步改 JS。
      必须挂在 :root：html.tto-running .app-shell 的遮蔽动画也要引用它，
      而自定义属性不会从 overlay 沿树继承到它的兄弟节点上 */
   --tto-total: 2s;
@@ -15662,486 +15666,598 @@ select.tool-input-txt {
 
 .theme-transition-overlay.active {
   visibility: visible;
+  opacity: 1;
 }
 
-/* 天幕：一层静态底色 + 若干层静态渐变叠片，全程只动 opacity。
-   原先直接对 background（linear-gradient）做关键帧插值——渐变不能走合成，
-   浏览器每帧都得重绘一整屏渐变，整个天象周期里持续几十毫秒的开销，
-   正是"一卡一卡"的第一个来源。拆成叠片后每一层只栅格化一次，
-   之后全在合成器上渐进 */
-.tto-sky {
+.ttc-overlay {
+  --ttc-sun: clamp(96px, 11.5vw, 150px);
+  --ttc-moon: clamp(76px, 8.6vw, 112px);
+  --ttc-serif: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', SimSun, 'STSong', serif;
+}
+
+/* 场景层不做独立堆叠上下文：各层 z-index 直接在同一层级里排先后，
+   这样才能让「墨潮」压住夜天幕、又被夜山/月轮压住 */
+.ttc-sunset,
+.ttc-sunrise {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
   overflow: hidden;
+  animation: ttcMasterOut var(--tto-total) linear forwards;
 }
-.tto-sky-fill {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  /* 预分层：带 animation-delay 的叠片若不提前提升，会在 572/1144/1716ms 等
-     各自起播的瞬间才被合成器提升+栅格化——整屏渐变的光栅化突发正好撞在
-     动画中段，表现为一记卡顿。提前声明 will-change 让四层在 overlay 首帧
-     就完成栅格化，后续只剩合成器上的透明度混合 */
-  will-change: opacity;
+.ttc-sunset {
+  background: #f2ebdc;
 }
-/* 叠片共用的淡入：覆盖式叠加，先出现的层不需要退场——
-   上层是不透明渐变，淡到 1 就直接把下面那层盖住了 */
-@keyframes ttoSkyFill {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+.ttc-sunrise {
+  background: #12100e;
 }
-
-/* 夜空星星容器 */
-.tto-stars-wrap {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0;
-  will-change: opacity;
-}
-.tto-star-svg {
-  position: absolute;
-  transform-origin: center center;
-}
-
-/* 扁平卡通浮云 */
-.tto-clouds-wrap {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 55vh;
-  pointer-events: none;
-  overflow: hidden;
-}
-.tto-cloud-item {
-  position: absolute;
-  /* 原来挂了个 drop-shadow(0 6px 14px / 6%)：在深色天幕上几乎看不出来，
-     却让每帧位移都要连带重算一遍模糊阴影，得不偿失——直接去掉 */
-  will-change: transform, opacity;
-}
-
-/* 天体弧线轨道：太阳/月亮共用同一条「天穹椭圆弧」（采样点见下方坐标系注释）。
-   轨道锚点固定在屏幕水平中央，位移全部走 translate3d 刚体平移（不改绘制内容，
-   合成器零重栅格化）。山体层（z-index: 4）盖在轨道（z-index: 2）之上：
-   天体沉到山脊下即被自然遮蔽，升落全程无需透明度配合，无"半透明叠影" */
-.tto-sun-track {
-  position: absolute;
-  /* 锚点 = 天顶（屏幕中央顶端），弧线偏移写进各模式的关键帧 */
-  left: 50%;
-  top: 0;
-  width: clamp(132px, 19.5vw, 196px);
-  height: clamp(132px, 19.5vw, 196px);
-  margin-left: calc(clamp(132px, 19.5vw, 196px) / -2);
-  pointer-events: none;
-  z-index: 2;
-  will-change: transform;
-}
-/* 扁平卡通太阳容器（居中，z-index: 2） */
-.tto-sun-wrap {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  will-change: opacity;
-}
-/* 光晕改成一层静态径向渐变，不再挂 filter: drop-shadow。
-   太阳/月亮的动画带 scale：带滤镜的元素每帧都要按新尺寸重算那张大模糊阴影
-   （30px 半径铺在一块两百多像素的圆上）；云朵之所以显得流畅，正是因为它只做
-   translate、滤镜结果能整块复用。光晕本身没有细节，用渐变画出来肉眼没有差别 */
-.tto-sun-wrap::before {
-  content: '';
-  position: absolute;
-  inset: -16%;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    rgba(255, 176, 58, 0.42) 0%,
-    rgba(255, 176, 58, 0.16) 44%,
-    rgba(255, 176, 58, 0) 72%
-  );
-  pointer-events: none;
-}
-.tto-sun-svg {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-}
-/* 太阳已改成纯辉光塑形，不再有可旋转的光芒组，ttoSpinRays 一并移除 */
-
-/* 月亮轨道结构：与太阳共用同一条天穹弧（见 .tto-sun-track 注释） */
-.tto-moon-track {
-  position: absolute;
-  left: 50%;
-  top: 0;
-  width: clamp(90px, 13vw, 130px);
-  height: clamp(90px, 13vw, 130px);
-  margin-left: calc(clamp(90px, 13vw, 130px) / -2);
-  pointer-events: none;
-  z-index: 2;
-  will-change: transform;
-}
-/* 扁平卡通月亮容器（右上角星空定位，z-index: 2） */
-.tto-moon-wrap {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  will-change: opacity;
-}
-/* 月亮的光晕同上：静态径向渐变，替代原来的 filter: drop-shadow(24px) */
-.tto-moon-wrap::before {
-  content: '';
-  position: absolute;
-  inset: -14%;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    rgba(254, 240, 138, 0.45) 0%,
-    rgba(254, 240, 138, 0.18) 46%,
-    rgba(254, 240, 138, 0) 74%
-  );
-  pointer-events: none;
-}
-.tto-moon-svg {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-}
-
-/* 日月已恢复「轨道升落」（见下方 motion keyframes 处的说明），
-   这里不再有隔离规则 */
-
-/* 高精全屏雪山自然风景图层（像素级贴合 Hero 卡片雪山与冷杉林） */
-/* 山体贴图是 1376×614（比例 2.241）。容器高度必须由这个比例反算，
-   不能再用 clamp() 硬卡：宽度铺满时图高 = 宽/2.241，一旦超过容器高，
-   background 就会被 border-box 裁掉顶部——表现就是山峰被切平一截。
-   --peak-w 取「够宽」和「够高」里较小的那个，所以永远只可能裁左右，绝不裁顶。 */
-.tto-landscape-wrap {
-  --peak-min-w: 1100px;
-  --peak-w: min(max(var(--peak-min-w), 100vw), calc(100dvh * 2.241));
-  --peak-h: calc(var(--peak-w) / 2.241);
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  height: var(--peak-h);
-  pointer-events: none;
-  z-index: 4;
-  overflow: hidden;
-}
-@media (max-width: 640px) {
-  .tto-landscape-wrap {
-    /* 980/2.241 ≈ 437px，竖屏下约占屏高一半，和改版前的占比接近 */
-    --peak-min-w: 980px;
-  }
-}
-/* 宽高同源（--peak-w / --peak-h），且比例恒等于图片比例，
-   所以 background-size 用 100% 100% 不会变形，也不会再有多出来的高度被裁掉。 */
-.tto-landscape-layer {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: var(--peak-w);
-  height: 100%;
-  background-size: 100% 100%;
-  background-position: center bottom;
-  background-repeat: no-repeat;
-}
-/* 全站过渡只用一张山体图，叠成三层：原色 / 暖光（日照金山）/ 暗调（夜色）。
-   ⚠️ 刻意不用 filter 关键帧动画：滤镜值一变，整张图（最宽可达视口宽 × 0.45 高，
-   两百多万像素）就必须重新光栅化，整个天象周期里每帧都来一遍——
-   这是天象动画掉帧的最后一个、也是最大的开销。三层各自的 filter 是常量，
-   纹理只生成一次，昼夜变化全部交给 opacity，之后全程在合成器上跑。 */
-.tto-layer-peak,
-.tto-layer-warm,
-.tto-layer-dark {
-  background-image: url(/hero-morning-fg.webp);
-}
-.tto-layer-peak {
-  z-index: 1;
-}
-.tto-layer-warm,
-.tto-layer-dark {
-  z-index: 2;
-  opacity: 0;
-  will-change: opacity;
-}
-/* 暖光层：原 ttoSunsetPeakTone / ttoSunrisePeakTone 的 34~36%「日照金山」那一帧 */
-.tto-layer-warm {
-  filter: brightness(1.16) saturate(1.32) sepia(0.52) hue-rotate(-14deg);
-}
-/* 暗调层：两层色调动画共同的终态（日落 100% / 日出 0%），夜染层负责再往蓝黑压 */
-.tto-layer-dark {
-  filter: brightness(0.62) saturate(0.8);
-}
-/* 夜空染色：冷色半透明渐变按山体形状罩在山上，opacity 由昼夜动画驱动。
-   ⚠️ 曾经用 mix-blend-mode: multiply 实现——但带混合模式的巨型图层每帧都要
-   对背后内容做一次混合回读（几百万元素/帧），是日月之外最后的掉帧来源。
-   换成普通 alpha 叠加后合成器只做一次贴图混合，代价低一个量级；
-   蓝色调加重补偿 multiply 的深度感。
-   必须用同一张图做 mask：否则染色是个矩形，会把山峰上方本该透明、留给天空的
-   区域一起涂上颜色，wrap 的顶边就成了一条突兀的横线。
-   挂在 wrap 上（不是 peak 上）才能真正压住暖光/暗调两层：peak 自己带 filter，
-   会形成独立的层叠上下文，伪元素 z-index 再高也出不了那一层。 */
-.tto-landscape-wrap::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: var(--peak-w);
-  height: 100%;
-  z-index: 3;
-  opacity: 0;
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(24, 34, 96, 0.6) 0%, rgba(6, 9, 34, 0.92) 100%);
-  -webkit-mask-image: url(/hero-morning-fg.webp);
-  mask-image: url(/hero-morning-fg.webp);
-  -webkit-mask-size: 100% 100%;
-  mask-size: 100% 100%;
-  -webkit-mask-position: center bottom;
-  mask-position: center bottom;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  will-change: opacity;
-}
-
-/* ================================================================
-   动画模式 1：日落动画 (Light -> Dark: Sunset 🌇 浅色变深色)
-   ================================================================ */
-/* 天象时间轴统一 2.6s（--tto-total）。相位约定（日落）：
-   0-9% overlay 淡入（天幕保持初始晚霞不动）→ 25-57% 太阳从天顶沿右弧落到山后
-   （日落，32% 时间窗），天色叠片 25% 起跟随推进 → 月亮开场即藏在右山后
-   （2-4% 趁遮蔽重置到左山后），57-89% 沿左弧升到天顶（月升，同为 32% 时间窗）
-   → 68-89% 天空推夜色、星星绽放 → 89-100% overlay 淡出
-   四条轨道（日落/日升/月落/月升）线速度一致 = 2.476 unit/%，日月快慢统一 */
-.theme-transition-overlay.mode-sunset {
-  animation: ttoCartoonMaster var(--tto-total) cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-/* 日落天空：底色 = 起手那张晚霞。叠片**跟随太阳**：太阳离顶（25%）之前天幕
-   保持初始晚霞不动，它一动暮色才压上来——天比人先动会显得割裂。
-   时序：暮橙(25→53%) → 暗紫(45→70%) → 深夜(62→86%)。
-   叠片窗口首尾搭接 200ms：上一层未淡完、下一层已起步，天幕颜色始终有来源，
-   不会塌回底色"闪"一下 */
-.theme-transition-overlay.mode-sunset .tto-sky {
-  background: linear-gradient(180deg, #53488d 0%, #ff6584 38%, #ffa07a 72%, #feeaa7 100%);
-}
-.theme-transition-overlay.mode-sunset .tto-sky-fill:nth-child(1) {
-  background: linear-gradient(180deg, #372a66 0%, #b83b5e 35%, #f07b3f 70%, #ffd460 100%);
-  animation: ttoSkyFill calc(var(--tto-total) * 0.28) cubic-bezier(0.4, 0, 0.2, 1) calc(var(--tto-total) * 0.25)
-    forwards;
-}
-.theme-transition-overlay.mode-sunset .tto-sky-fill:nth-child(2) {
-  background: linear-gradient(180deg, #12162d 0%, #1d2248 40%, #302652 75%, #4a3362 100%);
-  animation: ttoSkyFill calc(var(--tto-total) * 0.25) cubic-bezier(0.4, 0, 0.2, 1) calc(var(--tto-total) * 0.45)
-    forwards;
-}
-.theme-transition-overlay.mode-sunset .tto-sky-fill:nth-child(3) {
-  background: linear-gradient(180deg, #0a0d1d 0%, #11152e 45%, #191e3e 80%, #212244 100%);
-  animation: ttoSkyFill calc(var(--tto-total) * 0.24) cubic-bezier(0.4, 0, 0.2, 1) calc(var(--tto-total) * 0.62)
-    forwards;
-}
-
-/* 日落山体：暖光层「起 → 36% 日照金山峰值 → 退」，暗调层 36% 后接管。
-   两层都只有 opacity 变化（滤镜是常量），所以任何时刻都只有一套峰形，
-   也不会有"山被削掉"的断层，更不会触发整张图重栅格化。 */
-.theme-transition-overlay.mode-sunset .tto-layer-warm {
-  animation: ttoWarmSunset var(--tto-total) cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-@keyframes ttoWarmSunset {
+@keyframes ttcMasterOut {
   0%,
-  20% {
-    opacity: 0;
-  }
-  36% {
-    opacity: 1;
-  }
-  56% {
-    opacity: 0.35;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-.theme-transition-overlay.mode-sunset .tto-layer-dark {
-  animation: ttoDarkSunset var(--tto-total) cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-@keyframes ttoDarkSunset {
-  0%,
-  36% {
-    opacity: 0;
-  }
-  56% {
-    opacity: 0.55;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-/* 夜染层：40% 前不动，天色转深时同步加浓，100% 到位——和天色叠片的节奏对齐，
-   避免出现"天已经黑透、山还亮着"的割裂。 */
-.theme-transition-overlay.mode-sunset .tto-landscape-wrap::after {
-  animation: ttoSunsetTint var(--tto-total) cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-@keyframes ttoSunsetTint {
-  0%,
-  22% {
-    opacity: 0;
-  }
-  50% {
-    opacity: 0.52;
-  }
-  74% {
-    opacity: 0.86;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
-/* ================================================================
-   天穹弧线坐标系（所有天体共用）：升左、落右，同真实天体东升西落。
-   轨道锚点在屏幕水平中央，transform: translate3d(弧线x, 弧线y, 0) 定位天体中心。
-   弧线是椭圆弧：x 半径 46vw、y 半径 74vh、圆心 (0, 100vh)——
-   · 天顶       = (0, 26vh)      —— 弧顶，屏幕中央
-   · 中段采样   = (±20vw, 33vh) (±30vw, 44vh) (±36vw, 54vh) (±40vw, 63vh)
-   · 入山/山后  = (±43vw, 74vh) (±46vw, 84vh)
-   （圆心低于视口 → 弧顶平缓、两侧渐陡，形似真实天穹；逐点按椭圆方程采样，
-   相邻点连线与真弧偏差 <1.5vh，肉眼是连续弧线，不是旧 3 段折线）
-   端点沉到 84vh：x=±46vw 处山脊 69.8vh、±40vw 处 72vh，天体中心 74~84vh
-   连顶缘都压在脊线之下，出入山全程被遮。
-   ================================================================ */
-
-/* 日落太阳：从天顶沿右半弧沉向右侧山后（右落）。
-   0~25% 悬停天顶（白天主光源），25~57% 匀速沿弧下沉（linear：
-   弧线本身已把运动分解成 8 段，每段再用 ease 会逐段刹车，卡顿感的主因），
-   57% 没入右山后 */
-.theme-transition-overlay.mode-sunset .tto-sun-track {
-  animation: ttoSunSet var(--tto-total) linear forwards;
-}
-@keyframes ttoSunSet {
-  0%,
-  25% {
-    transform: translate3d(0, 26vh, 0);
-  }
-  33.61% {
-    transform: translate3d(20vw, 33.4vh, 0);
-  }
-  39.47% {
-    transform: translate3d(30vw, 43.9vh, 0);
-  }
-  44.18% {
-    transform: translate3d(36vw, 53.9vh, 0);
-  }
-  48.37% {
-    transform: translate3d(40vw, 63.5vh, 0);
-  }
-  57%,
-  100% {
-    /* 没入右山后 */
-    transform: translate3d(46vw, 84vh, 0);
-  }
-}
-.theme-transition-overlay.mode-sunset .tto-sun-wrap {
-  animation: ttoSunGlowOut var(--tto-total) cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-@keyframes ttoSunGlowOut {
-  0%,
-  25% {
-    opacity: 1;
-  }
-  45% {
-    opacity: 0.55;
-  }
-  52%,
-  100% {
-    opacity: 0;
-  }
-}
-
-/* 日落月亮：全程不参与"落"——起始就待在右山后（上一次日升里它右落后停的位置，
-   被山体遮蔽不可见），2~4% 期间趁遮蔽立即重置到左山后（横移两端 y 同为 84vh，
-   全程压在山脊之下，肉眼不可见），等太阳沉完（57%）再沿左半弧升起，89% 到天顶。
-   ⚠️ 四条轨道线速度必须一致（全长 32% 时间窗，v=2.476 unit/%）——
-   旧版月升只给 17% 窗口，速度是太阳的 1.9 倍，"月亮明显快"就是这样来的。
-   ⚠️ 关键帧绝不能让月亮在日落开场出现在天顶——更早的版本就是这样，月亮叠在
-   太阳上抢先"落"了一次，观感成了"先掉下来的是月亮" */
-.theme-transition-overlay.mode-sunset .tto-moon-track {
-  animation: ttoMoonNightRise var(--tto-total) linear forwards;
-}
-@keyframes ttoMoonNightRise {
-  0%,
-  2% {
-    /* 上次日升右落后停的右山后停车位（山体遮蔽中，不可见） */
-    transform: translate3d(46vw, 84vh, 0);
-  }
-  4% {
-    /* 立即重置到左山后：y 恒为 84vh（山脊之下），横移全程在山体后面 */
-    transform: translate3d(-46vw, 84vh, 0);
-  }
-  57% {
-    /* 左山后待命：等太阳沉完，避免日月同框 */
-    transform: translate3d(-46vw, 84vh, 0);
-  }
-  65.61% {
-    transform: translate3d(-40vw, 63.5vh, 0);
-  }
-  71.47% {
-    transform: translate3d(-36vw, 53.9vh, 0);
-  }
-  76.18% {
-    transform: translate3d(-30vw, 43.9vh, 0);
-  }
-  80.37% {
-    transform: translate3d(-20vw, 33.4vh, 0);
-  }
-  89%,
-  100% {
-    /* 月升到位：天顶（89% 恰在 overlay 淡出起点，收尾不抢戏） */
-    transform: translate3d(0, 26vh, 0);
-  }
-}
-
-/* 日落星星：月升中段悄悄绽放（月升 57→89%） */
-.theme-transition-overlay.mode-sunset .tto-stars-wrap {
-  animation: ttoSunsetStarsFade var(--tto-total) ease-out forwards;
-}
-@keyframes ttoSunsetStarsFade {
-  0%,
-  68% {
-    opacity: 0;
-  }
   86% {
     opacity: 1;
   }
   100% {
+    opacity: 0;
+  }
+}
+
+/* ---------- 层序 ---------- */
+.ttc-day-scene,
+.ttc-night-scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+/* 日暮（浅 → 深）：昼景 → 墨潮 → 夜山/星月 */
+.mode-sunset .ttc-day-sky,
+.mode-sunset .ttc-night-sky {
+  z-index: 1;
+}
+.mode-sunset .ttc-day-clouds,
+.mode-sunset .ttc-night-clouds,
+.mode-sunset .ttc-sun-track {
+  z-index: 2;
+}
+.mode-sunset .ttc-day-glow {
+  z-index: 2;
+}
+.mode-sunset .ttc-hills-day,
+.mode-sunset .ttc-day-scene .ttc-grain {
+  z-index: 3;
+}
+.mode-sunset .ttc-tide {
+  z-index: 4;
+}
+.mode-sunset .ttc-stars,
+.mode-sunset .ttc-hills-night,
+.mode-sunset .ttc-night-scene .ttc-grain {
+  z-index: 5;
+}
+.mode-sunset .ttc-moon-track {
+  z-index: 6;
+}
+/* 破晓（深 → 浅）：夜景 → 晨光潮 → 昼景 */
+.mode-sunrise .ttc-night-sky {
+  z-index: 1;
+}
+.mode-sunrise .ttc-night-clouds,
+.mode-sunrise .ttc-stars {
+  z-index: 2;
+}
+.mode-sunrise .ttc-hills-night,
+.mode-sunrise .ttc-night-scene .ttc-grain {
+  z-index: 3;
+}
+.mode-sunrise .ttc-moon-track {
+  z-index: 4;
+}
+.mode-sunrise .ttc-tide {
+  z-index: 5;
+}
+.mode-sunrise .ttc-day-sky {
+  z-index: 6;
+}
+.mode-sunrise .ttc-day-clouds,
+.mode-sunrise .ttc-sun-track {
+  z-index: 7;
+}
+.mode-sunrise .ttc-day-glow {
+  z-index: 7;
+}
+.mode-sunrise .ttc-hills-day,
+.mode-sunrise .ttc-day-scene .ttc-grain {
+  z-index: 8;
+}
+.ttc-seal-wrap {
+  z-index: 9;
+}
+
+/* ---------- 昼：宣纸天幕 + 朱砂日轮 + 淡墨远山 ---------- */
+.ttc-day-sky {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(72% 46% at 50% 80%, rgba(226, 150, 96, 0.2) 0%, rgba(226, 150, 96, 0) 70%),
+    linear-gradient(180deg, #fbf7ee 0%, #f6efdf 44%, #f7ecd6 72%, #efe2c9 100%);
+}
+.ttc-day-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    58% 36% at 50% 78%,
+    rgba(214, 110, 66, 0.4) 0%,
+    rgba(214, 110, 66, 0.16) 46%,
+    rgba(214, 110, 66, 0) 76%
+  );
+  opacity: 0;
+  will-change: opacity;
+}
+
+.ttc-sun-track,
+.ttc-moon-track {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  margin-left: calc(var(--ttc-sun) / -2);
+  margin-top: calc(var(--ttc-sun) / -2);
+  width: var(--ttc-sun);
+  height: var(--ttc-sun);
+  pointer-events: none;
+  will-change: transform;
+}
+.ttc-moon-track {
+  margin-left: calc(var(--ttc-moon) / -2);
+  margin-top: calc(var(--ttc-moon) / -2);
+  width: var(--ttc-moon);
+  height: var(--ttc-moon);
+}
+.ttc-sun-wrap,
+.ttc-moon-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: opacity;
+}
+.ttc-sun-wrap::before {
+  content: '';
+  position: absolute;
+  inset: -56%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(214, 90, 62, 0.34) 0%,
+    rgba(214, 90, 62, 0.16) 36%,
+    rgba(214, 90, 62, 0) 68%
+  );
+}
+.ttc-sun-wrap::after {
+  content: '';
+  position: absolute;
+  inset: -15%;
+  border-radius: 50%;
+  border: 1px solid rgba(173, 47, 28, 0.26);
+}
+.ttc-sun {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 32%, #ef9c7f 0%, #dc6744 32%, #b8372a 66%, #8f2717 100%);
+  box-shadow:
+    inset -6px -8px 18px rgba(110, 26, 12, 0.35),
+    0 0 0 1px rgba(255, 248, 236, 0.18);
+}
+
+.ttc-moon-wrap::before {
+  content: '';
+  position: absolute;
+  inset: -58%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(205, 176, 120, 0.3) 0%,
+    rgba(205, 176, 120, 0.12) 40%,
+    rgba(205, 176, 120, 0) 70%
+  );
+}
+.ttc-moon-wrap::after {
+  content: '';
+  position: absolute;
+  inset: -17%;
+  border-radius: 50%;
+  border: 1px solid rgba(205, 176, 120, 0.28);
+}
+.ttc-moon {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 66% 62%, rgba(168, 130, 72, 0.24) 0 11%, rgba(168, 130, 72, 0) 13%),
+    radial-gradient(circle at 34% 68%, rgba(168, 130, 72, 0.18) 0 8%, rgba(168, 130, 72, 0) 10%),
+    radial-gradient(circle at 36% 32%, #fbf4e2 0%, #f2e4c4 38%, #dcc191 74%, #c39a5a 100%);
+  box-shadow:
+    inset -8px -10px 20px rgba(140, 104, 54, 0.28),
+    0 0 0 1px rgba(255, 248, 236, 0.22);
+}
+
+/* 远山（img，object-fit cover 保形裁切） */
+.ttc-hills {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 46vh;
+  display: block;
+  object-fit: cover;
+  object-position: center bottom;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+/* 云气（软渐变，非卡通云） */
+.ttc-clouds {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+.ttc-cloud {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+  background: radial-gradient(
+    closest-side,
+    rgba(154, 106, 44, 0.18) 0%,
+    rgba(154, 106, 44, 0.09) 42%,
+    rgba(154, 106, 44, 0) 72%
+  );
+}
+.ttc-night-clouds .ttc-cloud {
+  background: radial-gradient(
+    closest-side,
+    rgba(205, 176, 120, 0.13) 0%,
+    rgba(205, 176, 120, 0.06) 44%,
+    rgba(205, 176, 120, 0) 72%
+  );
+}
+.ttc-cloud.c1 {
+  top: 17%;
+  left: 6%;
+  width: 44vw;
+  height: 11vh;
+}
+.ttc-cloud.c2 {
+  top: 31%;
+  right: 5%;
+  width: 36vw;
+  height: 9vh;
+}
+.ttc-cloud.c3 {
+  top: 45%;
+  left: 30%;
+  width: 34vw;
+  height: 8vh;
+}
+
+/* 星子：四角星 + 圆点 */
+.ttc-stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+}
+.ttc-star {
+  position: absolute;
+  transform-origin: center center;
+}
+.ttc-star-dot {
+  position: absolute;
+  border-radius: 50%;
+}
+
+/* 纸纹叠层（随场景淡入淡出） */
+.ttc-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: url('/paper-grain-light.webp');
+  background-size: 256px 256px;
+  background-repeat: repeat;
+  opacity: 0.85;
+}
+.ttc-night-scene .ttc-grain {
+  background-image: url('/paper-grain-dark.webp');
+  opacity: 0.7;
+}
+
+/* ---------- 墨潮 / 晨光潮：自下而上漫起 ---------- */
+.ttc-tide {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  background-position: center bottom;
+  background-size: cover;
+  background-repeat: no-repeat;
+  transform: translate3d(0, 100%, 0);
+  pointer-events: none;
+  will-change: transform;
+}
+.ttc-ink-tide {
+  background-image: url(/ink-tide.webp);
+}
+.ttc-dawn-tide {
+  background-image: url(/dawn-tide.webp);
+}
+
+/* ---------- 夜：玄墨天幕 ---------- */
+.ttc-night-sky {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      72% 26% at 50% 86%,
+      rgba(172, 114, 66, 0.3) 0%,
+      rgba(172, 114, 66, 0.1) 48%,
+      rgba(172, 114, 66, 0) 74%
+    ),
+    linear-gradient(180deg, #090807 0%, #0d0b0a 42%, #12100d 68%, #1a130f 85%, #110e0c 100%);
+}
+
+/* ---------- 印章 + 竖排落款 ---------- */
+.ttc-seal-wrap {
+  position: absolute;
+  right: 4.8%;
+  bottom: 7.6%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 13px;
+  opacity: 0;
+  transform-origin: 70% 82%;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.ttc-seal-caption {
+  writing-mode: vertical-rl;
+  font-family: var(--ttc-serif);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 7px;
+  line-height: 1;
+}
+.mode-sunset .ttc-seal-caption {
+  color: rgba(238, 229, 214, 0.78);
+}
+.mode-sunrise .ttc-seal-caption {
+  color: rgba(94, 84, 70, 0.9);
+}
+.ttc-seal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  font-family: var(--ttc-serif);
+  font-size: 41px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff8ec;
+  background: linear-gradient(158deg, #c2412b 0%, #9a2917 100%);
+  border-radius: 5px;
+  transform: rotate(-4deg);
+  -webkit-mask: url('/seal-mask.webp') center / 100% 100% no-repeat;
+  mask: url('/seal-mask.webp') center / 100% 100% no-repeat;
+}
+
+/* =========================================================
+   动画模式 1：日暮（浅 → 深）
+   ========================================================= */
+.mode-sunset .ttc-ink-tide {
+  animation: ttcInkTide var(--tto-total) linear forwards;
+}
+@keyframes ttcInkTide {
+  0%,
+  8% {
+    transform: translate3d(0, 100%, 0);
+  }
+  14% {
+    transform: translate3d(0, 96%, 0);
+  }
+  24% {
+    transform: translate3d(0, 80%, 0);
+  }
+  36% {
+    transform: translate3d(0, 60%, 0);
+  }
+  48% {
+    transform: translate3d(0, 40%, 0);
+  }
+  60% {
+    transform: translate3d(0, 22%, 0);
+  }
+  72% {
+    transform: translate3d(0, 8%, 0);
+  }
+  80% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, -2%, 0);
+  }
+}
+
+.mode-sunset .ttc-sun-track {
+  animation: ttcSunSet var(--tto-total) linear forwards;
+}
+@keyframes ttcSunSet {
+  0%,
+  22% {
+    transform: translate3d(0, 28vh, 0);
+  }
+  30% {
+    transform: translate3d(13.6vw, 31.5vh, 0);
+  }
+  38% {
+    transform: translate3d(25.9vw, 41.8vh, 0);
+  }
+  46% {
+    transform: translate3d(35.6vw, 57.7vh, 0);
+  }
+  54% {
+    transform: translate3d(41.8vw, 77.8vh, 0);
+  }
+  58% {
+    transform: translate3d(43.6vw, 90vh, 0);
+  }
+  62%,
+  100% {
+    transform: translate3d(44vw, 100vh, 0);
+  }
+}
+.mode-sunset .ttc-sun-wrap {
+  animation: ttcSunSetFade var(--tto-total) linear forwards;
+}
+@keyframes ttcSunSetFade {
+  0%,
+  36% {
+    opacity: 1;
+  }
+  46% {
+    opacity: 0.62;
+  }
+  56%,
+  100% {
+    opacity: 0;
+  }
+}
+.mode-sunset .ttc-day-glow {
+  animation: ttcDuskGlow var(--tto-total) linear forwards;
+}
+@keyframes ttcDuskGlow {
+  0%,
+  8% {
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.95;
+  }
+  54% {
+    opacity: 0.45;
+  }
+  68%,
+  100% {
+    opacity: 0;
+  }
+}
+.mode-sunset .ttc-night-sky {
+  animation: ttcNightSkyIn var(--tto-total) linear forwards;
+}
+@keyframes ttcNightSkyIn {
+  0%,
+  46% {
+    opacity: 0;
+  }
+  60% {
+    opacity: 0.86;
+  }
+  70%,
+  100% {
     opacity: 1;
   }
 }
-.theme-transition-overlay.mode-sunset .tto-star-svg {
-  animation: ttoPopStar 0.45s cubic-bezier(0.34, 1.6, 0.64, 1) forwards;
+.mode-sunset .ttc-night-scene .ttc-grain {
+  animation: ttcNightSkyIn var(--tto-total) linear forwards;
 }
-@keyframes ttoPopStar {
+.mode-sunset .ttc-hills-night {
+  animation: ttcNightHillsIn var(--tto-total) linear forwards;
+}
+@keyframes ttcNightHillsIn {
+  0%,
+  36% {
+    opacity: 0;
+  }
+  46% {
+    opacity: 0.45;
+  }
+  56% {
+    opacity: 0.92;
+  }
+  62%,
+  100% {
+    opacity: 1;
+  }
+}
+.mode-sunset .ttc-moon-track {
+  animation: ttcMoonRise var(--tto-total) linear forwards;
+}
+@keyframes ttcMoonRise {
+  0%,
+  58% {
+    transform: translate3d(-44vw, 100vh, 0);
+  }
+  62% {
+    transform: translate3d(-43.6vw, 90vh, 0);
+  }
+  66% {
+    transform: translate3d(-41.8vw, 77.8vh, 0);
+  }
+  72% {
+    transform: translate3d(-35.6vw, 57.7vh, 0);
+  }
+  80% {
+    transform: translate3d(-25.9vw, 41.8vh, 0);
+  }
+  88% {
+    transform: translate3d(-13.6vw, 31.5vh, 0);
+  }
+  94%,
+  100% {
+    transform: translate3d(0, 28vh, 0);
+  }
+}
+.mode-sunset .ttc-moon-wrap {
+  animation: ttcMoonIn var(--tto-total) linear forwards;
+}
+@keyframes ttcMoonIn {
+  0%,
+  58% {
+    opacity: 0;
+  }
+  65%,
+  100% {
+    opacity: 1;
+  }
+}
+.mode-sunset .ttc-stars {
+  animation: ttcStarsIn var(--tto-total) linear forwards;
+}
+@keyframes ttcStarsIn {
+  0%,
+  70% {
+    opacity: 0;
+  }
+  86%,
+  100% {
+    opacity: 1;
+  }
+}
+.mode-sunset .ttc-star {
+  animation: ttcStarPop 0.5s cubic-bezier(0.34, 1.6, 0.64, 1) both;
+  animation-delay: calc(var(--tto-total) * 0.7 + var(--d, 0s));
+}
+@keyframes ttcStarPop {
   0% {
     transform: scale(0);
     opacity: 0;
   }
-  65% {
+  62% {
     transform: scale(1.35);
     opacity: 1;
   }
@@ -16150,228 +16266,252 @@ select.tool-input-txt {
     opacity: 1;
   }
 }
-
-/* 日落轻云 */
-.theme-transition-overlay.mode-sunset .tto-cloud-item.c1 {
-  animation: ttoDriftC1 var(--tto-total) ease-out forwards;
+.mode-sunset .ttc-day-clouds {
+  animation: ttcCloudsOut var(--tto-total) linear forwards;
 }
-.theme-transition-overlay.mode-sunset .tto-cloud-item.c2 {
-  animation: ttoDriftC2 var(--tto-total) ease-out forwards;
-}
-/* 云在天色转深前就要退干净：旧版到 75% 还剩 0.55 的白，压到深蓝夜空上
-   会变成两块明显发灰的硬块，和月亮的光晕抢注意力。 */
-@keyframes ttoDriftC1 {
-  0% {
-    transform: translate3d(-60px, 0, 0);
-    opacity: 0;
-  }
-  22% {
-    opacity: 0.82;
-  }
-  48% {
-    opacity: 0.5;
-  }
-  72% {
-    opacity: 0.14;
-  }
-  100% {
-    transform: translate3d(70px, 0, 0);
-    opacity: 0;
-  }
-}
-@keyframes ttoDriftC2 {
-  0% {
-    transform: translate3d(60px, 0, 0);
-    opacity: 0;
-  }
-  22% {
-    opacity: 0.72;
-  }
-  48% {
-    opacity: 0.42;
-  }
-  72% {
-    opacity: 0.1;
-  }
-  100% {
-    transform: translate3d(-70px, 0, 0);
-    opacity: 0;
-  }
-}
-
-/* ================================================================
-   动画模式 2：日升动画 (Dark -> Light: Sunrise 🌅 深色变浅色)
-   ================================================================ */
-.theme-transition-overlay.mode-sunrise {
-  animation: ttoCartoonMaster var(--tto-total) cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-/* 日升天空：底色 = 夜空，叠片按时序推：暗橙紫(0→26%) → 晴空蓝(26→50%) → 亮蓝(50→76%) → 白金(76→100%)。
-   叠片窗口与日落同款首尾搭接，避免换层瞬间天幕塌回夜色。
-   天空亮度与天体节奏同步：月落 0→32%，太阳 40% 冒头时已泛橙，50% 转蓝，64% 天已亮透 */
-.theme-transition-overlay.mode-sunrise .tto-sky {
-  background: linear-gradient(180deg, #0a0d1d 0%, #11152e 45%, #191e3e 80%, #212244 100%);
-}
-.theme-transition-overlay.mode-sunrise .tto-sky-fill:nth-child(1) {
-  background: linear-gradient(180deg, #3b2f5c 0%, #7a4670 32%, #c96a63 66%, #f0a05e 100%);
-  animation: ttoSkyFill calc(var(--tto-total) * 0.28) cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-.theme-transition-overlay.mode-sunrise .tto-sky-fill:nth-child(2) {
-  background: linear-gradient(180deg, #2f7fd4 0%, #6cc0f5 33%, #a8e0fd 62%, #ffe9a8 100%);
-  animation: ttoSkyFill calc(var(--tto-total) * 0.28) cubic-bezier(0.4, 0, 0.2, 1) calc(var(--tto-total) * 0.22)
-    forwards;
-}
-.theme-transition-overlay.mode-sunrise .tto-sky-fill:nth-child(3) {
-  background: linear-gradient(180deg, #63befd 0%, #96dcff 34%, #d2f0ff 68%, #fdfbef 100%);
-  animation: ttoSkyFill calc(var(--tto-total) * 0.28) cubic-bezier(0.4, 0, 0.2, 1) calc(var(--tto-total) * 0.44)
-    forwards;
-}
-.theme-transition-overlay.mode-sunrise .tto-sky-fill:nth-child(4) {
-  background: linear-gradient(180deg, #70c4ff 0%, #a0e1ff 35%, #ddf4ff 70%, #ffffff 100%);
-  animation: ttoSkyFill calc(var(--tto-total) * 0.28) cubic-bezier(0.4, 0, 0.2, 1) calc(var(--tto-total) * 0.66)
-    forwards;
-}
-
-/* 日升山体：暗调层从夜色退到 0，暖光层 34% 达峰后收回，最后露出原色基准层 */
-.theme-transition-overlay.mode-sunrise .tto-layer-dark {
-  animation: ttoDarkSunrise var(--tto-total) cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-@keyframes ttoDarkSunrise {
-  0% {
-    opacity: 1;
-  }
-  34% {
-    opacity: 0.4;
-  }
-  66% {
-    opacity: 0.12;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-.theme-transition-overlay.mode-sunrise .tto-layer-warm {
-  animation: ttoWarmSunrise var(--tto-total) cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-@keyframes ttoWarmSunrise {
+@keyframes ttcCloudsOut {
   0%,
-  10% {
+  8% {
     opacity: 0;
   }
+  16% {
+    opacity: 0.9;
+  }
   34% {
-    opacity: 1;
+    opacity: 0.7;
   }
-  66% {
-    opacity: 0.3;
-  }
+  54%,
   100% {
     opacity: 0;
   }
 }
-/* 日升夜染层：与 sky 同步退去，天亮时山体刚好回到本色 */
-.theme-transition-overlay.mode-sunrise .tto-landscape-wrap::after {
-  animation: ttoSunriseTint var(--tto-total) cubic-bezier(0.4, 0, 0.2, 1) forwards;
+.mode-sunset .ttc-night-clouds {
+  animation: ttcNightCloudsIn var(--tto-total) linear forwards;
 }
-@keyframes ttoSunriseTint {
-  0% {
-    opacity: 1;
+@keyframes ttcNightCloudsIn {
+  0%,
+  54% {
+    opacity: 0;
   }
-  34% {
-    opacity: 0.4;
-  }
-  66% {
-    opacity: 0.08;
+  72% {
+    opacity: 0.8;
   }
   100% {
-    opacity: 0;
+    opacity: 0.55;
   }
 }
 
-/* 日升月亮：0~32% 从天顶沿右半弧沉入右山后（右落，与太阳同向），之后按兵不动。
-   时间窗与其他三条轨道一致（全长 32%，v=2.476 unit/%）——
-   旧版只给 18%，速度是太阳的 1.8 倍，"月亮明显快"的另一处来源 */
-.theme-transition-overlay.mode-sunrise .tto-moon-track {
-  animation: ttoMoonRiseOut var(--tto-total) linear forwards;
+/* =========================================================
+   动画模式 2：破晓（深 → 浅）
+   ========================================================= */
+.mode-sunrise .ttc-dawn-tide {
+  animation: ttcDawnTide var(--tto-total) linear forwards;
 }
-@keyframes ttoMoonRiseOut {
+@keyframes ttcDawnTide {
+  0%,
+  8% {
+    transform: translate3d(0, 100%, 0);
+  }
+  14% {
+    transform: translate3d(0, 96%, 0);
+  }
+  24% {
+    transform: translate3d(0, 80%, 0);
+  }
+  36% {
+    transform: translate3d(0, 60%, 0);
+  }
+  48% {
+    transform: translate3d(0, 40%, 0);
+  }
+  60% {
+    transform: translate3d(0, 22%, 0);
+  }
+  72% {
+    transform: translate3d(0, 8%, 0);
+  }
+  80% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, -2%, 0);
+  }
+}
+
+.mode-sunrise .ttc-night-sky {
+  opacity: 1;
+}
+.mode-sunrise .ttc-night-scene .ttc-hills-night {
+  opacity: 1;
+}
+.mode-sunrise .ttc-night-scene .ttc-grain {
+  opacity: 0.7;
+}
+.mode-sunrise .ttc-moon-track {
+  animation: ttcMoonSet var(--tto-total) linear forwards;
+}
+@keyframes ttcMoonSet {
   0% {
-    /* 天顶：正在沿右弧下落 */
-    transform: translate3d(0, 26vh, 0);
+    transform: translate3d(0, 28vh, 0);
   }
-  8.61% {
-    transform: translate3d(20vw, 33.4vh, 0);
+  8% {
+    transform: translate3d(13.6vw, 31.5vh, 0);
   }
-  14.47% {
-    transform: translate3d(30vw, 43.9vh, 0);
+  16% {
+    transform: translate3d(25.9vw, 41.8vh, 0);
   }
-  19.18% {
-    transform: translate3d(36vw, 53.9vh, 0);
+  24% {
+    transform: translate3d(35.6vw, 57.7vh, 0);
   }
-  23.37% {
-    transform: translate3d(40vw, 63.5vh, 0);
+  30% {
+    transform: translate3d(41.8vw, 77.8vh, 0);
+  }
+  34%,
+  100% {
+    transform: translate3d(44vw, 100vh, 0);
+  }
+}
+.mode-sunrise .ttc-moon-wrap {
+  animation: ttcMoonOut var(--tto-total) linear forwards;
+}
+@keyframes ttcMoonOut {
+  0%,
+  24% {
+    opacity: 1;
   }
   32%,
   100% {
-    /* 没入右山后，之后停住 */
-    transform: translate3d(46vw, 84vh, 0);
+    opacity: 0;
   }
 }
-.theme-transition-overlay.mode-sunrise .tto-moon-wrap {
-  animation: ttoMoonDayOut var(--tto-total) cubic-bezier(0.4, 0, 0.2, 1) forwards;
+.mode-sunrise .ttc-stars {
+  opacity: 1;
+  animation: ttcStarsOut var(--tto-total) linear forwards;
 }
-@keyframes ttoMoonDayOut {
+@keyframes ttcStarsOut {
   0% {
     opacity: 1;
   }
   24% {
+    opacity: 0.5;
+  }
+  46%,
+  100% {
+    opacity: 0;
+  }
+}
+.mode-sunrise .ttc-star {
+  animation: none;
+}
+.mode-sunrise .ttc-night-clouds {
+  animation: ttcNightCloudsOut var(--tto-total) linear forwards;
+}
+@keyframes ttcNightCloudsOut {
+  0% {
+    opacity: 0.8;
+  }
+  18% {
+    opacity: 0.7;
+  }
+  38%,
+  100% {
+    opacity: 0;
+  }
+}
+.mode-sunrise .ttc-day-sky {
+  animation: ttcDaySkyIn var(--tto-total) linear forwards;
+}
+@keyframes ttcDaySkyIn {
+  0%,
+  36% {
+    opacity: 0;
+  }
+  50% {
     opacity: 0.9;
   }
-  31%,
+  58%,
   100% {
-    opacity: 0;
+    opacity: 1;
   }
 }
-
-/* 日升太阳：月亮沉完（32%）后从左山后沿左半弧升起，64% 到达天顶，之后悬停满亮。
-   时间窗 32%（v=2.476 unit/%，与月落/日落太阳/日落月升完全一致），
-   亮起交给 wrap 的透明度（46% 前熄、58% 半亮、64% 全亮），
-   太阳在山后移动时不发白 */
-.theme-transition-overlay.mode-sunrise .tto-sun-track {
-  animation: ttoSunRise var(--tto-total) linear forwards;
+.mode-sunrise .ttc-day-scene .ttc-grain {
+  animation: ttcDaySkyIn var(--tto-total) linear forwards;
 }
-@keyframes ttoSunRise {
+.mode-sunrise .ttc-day-glow {
+  animation: ttcDawnGlow var(--tto-total) linear forwards;
+}
+@keyframes ttcDawnGlow {
   0%,
   32% {
-    /* 左山后待命：完全藏在山体轮廓之下 */
-    transform: translate3d(-46vw, 84vh, 0);
-  }
-  40.61% {
-    transform: translate3d(-40vw, 63.5vh, 0);
-  }
-  46.47% {
-    transform: translate3d(-36vw, 53.9vh, 0);
-  }
-  51.18% {
-    transform: translate3d(-30vw, 43.9vh, 0);
-  }
-  55.37% {
-    transform: translate3d(-20vw, 33.4vh, 0);
-  }
-  64%,
-  100% {
-    /* 天顶：弧顶，屏幕中央 */
-    transform: translate3d(0, 26vh, 0);
-  }
-}
-.theme-transition-overlay.mode-sunrise .tto-sun-wrap {
-  animation: ttoSunGlowIn var(--tto-total) cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-@keyframes ttoSunGlowIn {
-  0%,
-  44% {
     opacity: 0;
   }
-  57% {
+  52% {
+    opacity: 0.95;
+  }
+  76% {
+    opacity: 0.45;
+  }
+  92%,
+  100% {
+    opacity: 0;
+  }
+}
+.mode-sunrise .ttc-hills-day {
+  animation: ttcDayHillsIn var(--tto-total) linear forwards;
+}
+@keyframes ttcDayHillsIn {
+  0%,
+  36% {
+    opacity: 0;
+  }
+  46% {
+    opacity: 0.6;
+  }
+  54% {
+    opacity: 0.95;
+  }
+  60%,
+  100% {
+    opacity: 1;
+  }
+}
+.mode-sunrise .ttc-sun-track {
+  animation: ttcSunRise var(--tto-total) linear forwards;
+}
+@keyframes ttcSunRise {
+  0%,
+  32% {
+    transform: translate3d(-44vw, 100vh, 0);
+  }
+  36% {
+    transform: translate3d(-43.6vw, 90vh, 0);
+  }
+  40% {
+    transform: translate3d(-41.8vw, 77.8vh, 0);
+  }
+  46% {
+    transform: translate3d(-35.6vw, 57.7vh, 0);
+  }
+  54% {
+    transform: translate3d(-25.9vw, 41.8vh, 0);
+  }
+  62% {
+    transform: translate3d(-13.6vw, 31.5vh, 0);
+  }
+  68%,
+  100% {
+    transform: translate3d(0, 28vh, 0);
+  }
+}
+.mode-sunrise .ttc-sun-wrap {
+  animation: ttcSunRiseFade var(--tto-total) linear forwards;
+}
+@keyframes ttcSunRiseFade {
+  0%,
+  38% {
+    opacity: 0;
+  }
+  52% {
     opacity: 0.55;
   }
   64%,
@@ -16379,92 +16519,102 @@ select.tool-input-txt {
     opacity: 1;
   }
 }
-
-/* 日升星星：晨光初现时悄然隐退（月落 0→32%，太阳 32→64%） */
-.theme-transition-overlay.mode-sunrise .tto-stars-wrap {
-  animation: ttoSunriseStarsFade var(--tto-total) ease-out forwards;
+.mode-sunrise .ttc-day-clouds {
+  animation: ttcCloudsIn var(--tto-total) linear forwards;
 }
-@keyframes ttoSunriseStarsFade {
-  0% {
-    opacity: 1;
-  }
-  30% {
-    opacity: 0.6;
+@keyframes ttcCloudsIn {
+  0%,
+  34% {
+    opacity: 0;
   }
   52% {
-    opacity: 0;
+    opacity: 0.85;
   }
+  78% {
+    opacity: 0.7;
+  }
+  96%,
   100% {
     opacity: 0;
   }
 }
 
-/* 日升白云：蓝天白云轻盈漂游 */
-.theme-transition-overlay.mode-sunrise .tto-cloud-item.c1 {
-  animation: ttoSunriseCloud1 var(--tto-total) ease-out forwards;
+/* 云气漂移（两种模式共用） */
+.ttc-cloud.c1 {
+  animation: ttcCloudDrift var(--tto-total) linear forwards;
 }
-.theme-transition-overlay.mode-sunrise .tto-cloud-item.c2 {
-  animation: ttoSunriseCloud2 var(--tto-total) ease-out forwards;
+.ttc-cloud.c2 {
+  animation: ttcCloudDriftRev var(--tto-total) linear forwards;
 }
-@keyframes ttoSunriseCloud1 {
+.ttc-cloud.c3 {
+  animation: ttcCloudDrift var(--tto-total) linear forwards;
+}
+@keyframes ttcCloudDrift {
   0% {
-    transform: translate3d(-90px, 0, 0);
-    opacity: 0;
-  }
-  30% {
-    opacity: 0.95;
-  }
-  80% {
-    opacity: 0.95;
+    transform: translate3d(-6vw, 0, 0);
   }
   100% {
-    transform: translate3d(50px, 0, 0);
-    opacity: 0;
+    transform: translate3d(8vw, 0, 0);
   }
 }
-@keyframes ttoSunriseCloud2 {
+@keyframes ttcCloudDriftRev {
   0% {
-    transform: translate3d(90px, 0, 0);
-    opacity: 0;
-  }
-  35% {
-    opacity: 0.9;
-  }
-  80% {
-    opacity: 0.9;
+    transform: translate3d(6vw, 0, 0);
   }
   100% {
-    transform: translate3d(-40px, 0, 0);
-    opacity: 0;
+    transform: translate3d(-8vw, 0, 0);
   }
 }
 
-/* 全屏过渡统一出入场控制器。尾段 89%→100% 才淡出（约 0.29s）：
-   此时日月早已各就各位、山体的夜色/本色也已坐实、底层主题色同样换完，
-   撤掉 overlay 看不出接缝。旧版 85% 就开始 fade，收尾动作被截断，
-   也是"动画没播完就停"观感的一部分。 */
-@keyframes ttoCartoonMaster {
-  0% {
+/* 印章落印（两种模式共用） */
+.ttc-seal-wrap {
+  animation: ttcSealStamp var(--tto-total) linear forwards;
+}
+@keyframes ttcSealStamp {
+  0%,
+  74% {
     opacity: 0;
+    transform: scale(1.55) rotate(2deg);
   }
-  9% {
+  78% {
     opacity: 1;
+    transform: scale(1.06) rotate(0deg);
   }
-  89% {
-    opacity: 1;
+  82% {
+    transform: scale(0.97) rotate(0deg);
   }
+  86%,
   100% {
-    opacity: 0;
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
   }
 }
 
-/* 底层"整块遮蔽"窗口与 overlay 同一条 CSS 时间轴驱动（旧的 JS setTimeout 猜时刻
-   已删除）：overlay 在 9% 淡入完成，12% 起把底层 visibility 关掉，86.5% 淡出前
-   恢复——60+ 个毛玻璃面在动画 3/4 的时间里不参与合成，帧率掉到二十几的主因。
-   ⚠️ 实测过更早恢复（45%）：页面会多合成半个动画周期，帧率明显更差；
-   86.5% 恢复的那次整页重栅格化发生在栅格线程上，与合成器并行，不阻塞动画。
-   两个窗口都留了边距：淡入/淡出斜坡是半透明状态，底层必须仍在绘制。
-   visibility 关掉的是"绘制"，布局不变，随后的主题切换不会重排两次 */
+/* ---------- 移动端 ---------- */
+@media (max-width: 640px) {
+  .ttc-hills {
+    height: 40vh;
+  }
+  .ttc-seal-wrap {
+    right: 5.2%;
+    bottom: 8%;
+    gap: 10px;
+  }
+  .ttc-seal-caption {
+    font-size: 10px;
+    letter-spacing: 5px;
+  }
+  .ttc-seal {
+    width: 54px;
+    height: 54px;
+    font-size: 31px;
+  }
+}
+
+/* 底层「整块遮蔽」窗口与 overlay 同一条 CSS 时间轴驱动：overlay 全程不透明到 86% 才开始淡出，
+   12% 起把底层 visibility 关掉，82.5% 恢复——底层 60+ 个毛玻璃面在动画大半段时间里不参与合成。
+   82.5% 恢复时 overlay 仍完全不透明，随后 86%→100% 淡出露出已切换好主题的真实页面，无接缝。
+   两个窗口都留了边距：淡入/淡出斜坡是半透明状态，底层必须仍在绘制 */
 html.tto-running .app-shell *,
 html.tto-running .aura,
 html.tto-running .aura *,
@@ -16495,7 +16645,7 @@ html.tto-running .wallpaper-bg {
   }
 }
 
-/* 减少动态辅助：用户开启减少动态时退回柔和渐隐渐显，不晃眼 */
+/* 减少动态辅助：隐藏墨潮与印章，只留柔和淡入淡出，直接停在终态配色 */
 @media (prefers-reduced-motion: reduce) {
   .theme-transition-overlay.mode-sunset,
   .theme-transition-overlay.mode-sunrise {
@@ -16504,33 +16654,42 @@ html.tto-running .wallpaper-bg {
   .theme-transition-overlay * {
     animation: none !important;
   }
-  /* 叠片动画被上面那条一并关掉，这里直接给终态：
-     各层叠加后取最后一层，与原降级版"瞬间跳到 100% 配色"一致 */
-  .theme-transition-overlay .tto-sky-fill {
+  .theme-transition-overlay .ttc-seal-wrap,
+  .theme-transition-overlay .ttc-tide {
+    display: none;
+  }
+  /* 降级时不走弧线：非终态场景整层隐藏（否则日景的太阳/云会停在轨道原点压在夜空上），
+     日月直接摆到终态位置（与正常动画 94% / 68% 处的落点一致） */
+  .theme-transition-overlay.mode-sunset .ttc-day-scene,
+  .theme-transition-overlay.mode-sunrise .ttc-night-scene {
+    display: none;
+  }
+  .theme-transition-overlay.mode-sunset .ttc-moon-track,
+  .theme-transition-overlay.mode-sunrise .ttc-sun-track {
+    transform: translate3d(0, 28vh, 0);
+  }
+  /* 动画被上面那条一并关掉，这里直接给终态：日暮停在「夜」这一端，破晓停在昼景 */
+  .theme-transition-overlay.mode-sunset .ttc-night-sky,
+  .theme-transition-overlay.mode-sunset .ttc-night-scene .ttc-grain,
+  .theme-transition-overlay.mode-sunset .ttc-hills-night,
+  .theme-transition-overlay.mode-sunset .ttc-moon-wrap,
+  .theme-transition-overlay.mode-sunset .ttc-stars {
     opacity: 1;
   }
-  /* 山体的暗调层/夜染层同理：日落要停在「夜」这一端，日出停在原色 */
-  .theme-transition-overlay.mode-sunset .tto-layer-dark,
-  .theme-transition-overlay.mode-sunset .tto-landscape-wrap::after {
+  .theme-transition-overlay.mode-sunset .ttc-night-clouds {
+    opacity: 0.55;
+  }
+  .theme-transition-overlay.mode-sunrise .ttc-day-sky,
+  .theme-transition-overlay.mode-sunrise .ttc-day-scene .ttc-grain,
+  .theme-transition-overlay.mode-sunrise .ttc-hills-day,
+  .theme-transition-overlay.mode-sunrise .ttc-sun-wrap {
     opacity: 1;
   }
-  /* 日月的轨道位移同样关掉：降级时不走弧线，直接摆到终态位置 */
-  .theme-transition-overlay.mode-sunset .tto-sun-track,
-  .theme-transition-overlay.mode-sunrise .tto-sun-track {
-    transform: translate3d(0, 26vh, 0);
+  .theme-transition-overlay.mode-sunrise .ttc-day-clouds {
+    opacity: 0.7;
   }
-  .theme-transition-overlay.mode-sunset .tto-moon-track {
-    transform: translate3d(0, 26vh, 0);
-  }
-  .theme-transition-overlay.mode-sunrise .tto-moon-track {
-    transform: translate3d(46vw, 84vh, 0);
-  }
-  .theme-transition-overlay.mode-sunset .tto-sun-wrap,
-  .theme-transition-overlay.mode-sunrise .tto-moon-wrap {
-    opacity: 0;
-  }
-  /* 降级 overlay 只播 0.4s，底层遮蔽动画（ttoHideSandwich）却是 2.6s 时间轴——
-     不关掉的话 overlay 消失后底层还要被藏约 1.8s，用户会盯着空白页面 */
+  /* 降级 overlay 只播 0.4s，底层遮蔽动画（ttoHideSandwich）却是 2s 时间轴——
+     不关掉的话 overlay 消失后底层还要被藏约 1.5s，用户会盯着空白页面 */
   html.tto-running .app-shell,
   html.tto-running .aura,
   html.tto-running .wallpaper-bg {

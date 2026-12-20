@@ -3638,20 +3638,76 @@ function init() {
   // ============ 全屏主题天象过渡动画（浅色变深色：日落；深色变浅色：日升） ============
   let isThemeAnimating = false
 
-  // 山体只用一张图：morning-fg 与 sunset-fg 是两套完全不同的构图（峰位、山脊高度、
-  // 林带走向都不同），叠在一起交叉淡入时，先露出的低山脊会盖掉对方的高雪峰，
-  // 看起来就是"山峰被削掉一截"。改成单一图层后轮廓全程恒定，昼夜只靠色调推演。
-  // 色调不用 filter 动画（滤镜一变就得整张图重新光栅化，每帧几十毫秒，正是卡顿主因），
-  // 改成三层同图叠加、各自带一个「静态滤镜」：滤镜值定死，纹理只需生成一次，
-  // 之后只动 opacity，全程走合成器。夜色的偏蓝由 .tto-layer-peak::after 继续负责。
-  function buildAlpineLandscapeHtml() {
-    return (
-      '<div class="tto-landscape-wrap">' +
-      '<div class="tto-landscape-layer tto-layer-peak" aria-hidden="true"></div>' +
-      '<div class="tto-landscape-layer tto-layer-warm" aria-hidden="true"></div>' +
-      '<div class="tto-landscape-layer tto-layer-dark" aria-hidden="true"></div>' +
-      '</div>'
-    )
+  // ============ 全屏主题过渡动画「一纸昼夜 · 墨染山河」 ============
+  // 浅 → 深（日暮）：宣纸昼景（朱砂日轮 + 淡墨远山）→ 墨潮自山脚漫起 → 玄墨夜山 / 缃金月 / 星子 → 落印「暮」
+  // 深 → 浅（破晓）：玄墨夜景 → 晨光潮自下漫起 → 宣纸昼景（朱砂日轮 + 淡墨远山）→ 落印「晓」
+  // 只动 transform / opacity；素材为静态预渲染（墨潮 WebP / 远山 SVG / 印章遮罩），
+  // 层序与关键帧见 style.css 的 ttc-* 段。
+  const TTC_STARS = [
+    ['12%', '15%', 20, '#f3e3c2', '.03s'],
+    ['27%', '23%', 14, '#fbf4e2', '.09s'],
+    ['58%', '13%', 24, '#f3e3c2', '.05s'],
+    ['84%', '24%', 17, '#cdb078', '.12s'],
+    ['11%', '33%', 13, '#fbf4e2', '.16s'],
+    ['45%', '30%', 15, '#f3e3c2', '.07s'],
+    ['70%', '33%', 12, '#e8c98a', '.14s'],
+    ['91%', '11%', 14, '#fbf4e2', '.02s'],
+    ['38%', '9%', 12, '#e8c98a', '.11s'],
+  ]
+  const TTC_DOTS = [
+    ['37%', '17%', 4, '#fbf4e2'],
+    ['71%', '19%', 5, '#e8c98a'],
+    ['21%', '37%', 4, '#fbf4e2'],
+    ['63%', '38%', 3, '#f3e3c2'],
+  ]
+  const TTC_STAR_PATH = 'M12 0 C12 6.6 6.6 12 0 12 C6.6 12 12 17.4 12 24 C12 17.4 17.4 12 24 12 C17.4 12 12 6.6 12 0 Z'
+
+  function ttcStarsHtml() {
+    const stars = TTC_STARS.map(
+      ([top, left, size, color, delay]) =>
+        `<svg class="ttc-star" style="top:${top};left:${left};width:${size}px;height:${size}px;--d:${delay}" viewBox="0 0 24 24"><path d="${TTC_STAR_PATH}" fill="${color}"/></svg>`,
+    ).join('')
+    const dots = TTC_DOTS.map(
+      ([top, left, size, color]) =>
+        `<i class="ttc-star-dot" style="top:${top};left:${left};width:${size}px;height:${size}px;background:${color}"></i>`,
+    ).join('')
+    return stars + dots
+  }
+
+  const ttcCloudsHtml = (cls) =>
+    `<div class="ttc-clouds ${cls}"><i class="ttc-cloud c1"></i><i class="ttc-cloud c2"></i><i class="ttc-cloud c3"></i></div>`
+
+  const ttcDayScene = () =>
+    '<div class="ttc-day-scene">' +
+    '<div class="ttc-day-sky"></div>' +
+    '<div class="ttc-day-glow"></div>' +
+    ttcCloudsHtml('ttc-day-clouds') +
+    '<div class="ttc-sun-track"><div class="ttc-sun-wrap"><div class="ttc-sun"></div></div></div>' +
+    '<img class="ttc-hills ttc-hills-day" src="/hills-day.svg" alt="" decoding="async">' +
+    '<div class="ttc-grain"></div>' +
+    '</div>'
+
+  const ttcNightScene = () =>
+    '<div class="ttc-night-scene">' +
+    '<div class="ttc-night-sky"></div>' +
+    ttcCloudsHtml('ttc-night-clouds') +
+    `<div class="ttc-stars">${ttcStarsHtml()}</div>` +
+    '<div class="ttc-moon-track"><div class="ttc-moon-wrap"><div class="ttc-moon"></div></div></div>' +
+    '<img class="ttc-hills ttc-hills-night" src="/hills-night.svg" alt="" decoding="async">' +
+    '<div class="ttc-grain"></div>' +
+    '</div>'
+
+  function buildThemeTransitionHtml(mode) {
+    const dark = mode === 'mode-sunset'
+    const seal =
+      '<div class="ttc-seal-wrap"><span class="ttc-seal-caption">' +
+      (dark ? '日暮' : '破晓') +
+      '</span><span class="ttc-seal">' +
+      (dark ? '暮' : '晓') +
+      '</span></div>'
+    return dark
+      ? `<div class="ttc-sunset">${ttcDayScene()}<div class="ttc-tide ttc-ink-tide"></div>${ttcNightScene()}${seal}</div>`
+      : `<div class="ttc-sunrise">${ttcNightScene()}<div class="ttc-tide ttc-dawn-tide"></div>${ttcDayScene()}${seal}</div>`
   }
 
   function ensureThemeOverlay() {
@@ -3659,137 +3715,21 @@ function init() {
     if (overlay) return overlay
     overlay = document.createElement('div')
     overlay.id = 'themeTransitionOverlay'
-    overlay.className = 'theme-transition-overlay'
+    overlay.className = 'theme-transition-overlay ttc-overlay'
     overlay.setAttribute('aria-hidden', 'true')
-    overlay.innerHTML = `
-        <!-- 天幕拆成「一层静态底 + 四层静态渐变」，只对 opacity 做动画：
-             直接插值 background（linear-gradient）不能走合成，等于每帧重绘一整屏，
-             是天象动画卡顿的主因。相邻叠片的窗口必须首尾搭接（不能一个 to 1 后下个
-             才 from 0），否则天幕会塌回旧色闪一下。各层配色与时间点见 style.css -->
-        <div class="tto-sky">
-          <i class="tto-sky-fill"></i>
-          <i class="tto-sky-fill"></i>
-          <i class="tto-sky-fill"></i>
-          <i class="tto-sky-fill"></i>
-        </div>
-        <div class="tto-stars-wrap">
-          <svg class="tto-star-svg" style="top:12%; left:16%; width:20px; height:20px;" viewBox="0 0 24 24">
-            <path d="M12 0 C12 6.6 6.6 12 0 12 C6.6 12 12 17.4 12 24 C12 17.4 17.4 12 24 12 C17.4 12 12 6.6 12 0 Z" fill="#FFF59D" />
-          </svg>
-          <svg class="tto-star-svg" style="top:22%; left:28%; width:15px; height:15px;" viewBox="0 0 24 24">
-            <path d="M12 0 C12 6.6 6.6 12 0 12 C6.6 12 12 17.4 12 24 C12 17.4 17.4 12 24 12 C17.4 12 12 6.6 12 0 Z" fill="#FFFFFF" />
-          </svg>
-          <svg class="tto-star-svg" style="top:14%; left:58%; width:24px; height:24px;" viewBox="0 0 24 24">
-            <path d="M12 0 C12 6.6 6.6 12 0 12 C6.6 12 12 17.4 12 24 C12 17.4 17.4 12 24 12 C17.4 12 12 6.6 12 0 Z" fill="#FFF59D" />
-          </svg>
-          <svg class="tto-star-svg" style="top:26%; left:85%; width:18px; height:18px;" viewBox="0 0 24 24">
-            <path d="M12 0 C12 6.6 6.6 12 0 12 C6.6 12 12 17.4 12 24 C12 17.4 17.4 12 24 12 C17.4 12 12 6.6 12 0 Z" fill="#FFD54F" />
-          </svg>
-          <svg class="tto-star-svg" style="top:34%; left:12%; width:14px; height:14px;" viewBox="0 0 24 24">
-            <path d="M12 0 C12 6.6 6.6 12 0 12 C6.6 12 12 17.4 12 24 C12 17.4 17.4 12 24 12 C17.4 12 12 6.6 12 0 Z" fill="#FFFFFF" />
-          </svg>
-          <svg class="tto-star-svg" style="top:32%; left:45%; width:16px; height:16px;" viewBox="0 0 24 24">
-            <path d="M12 0 C12 6.6 6.6 12 0 12 C6.6 12 12 17.4 12 24 C12 17.4 17.4 12 24 12 C17.4 12 12 6.6 12 0 Z" fill="#FFF9C4" />
-          </svg>
-          <div style="position:absolute; top:18%; left:38%; width:4px; height:4px; border-radius:50%; background:#FFF;"></div>
-          <div style="position:absolute; top:28%; left:72%; width:5px; height:5px; border-radius:50%; background:#FFE082;"></div>
-          <div style="position:absolute; top:38%; left:22%; width:4px; height:4px; border-radius:50%; background:#FFF;"></div>
-        </div>
-        <div class="tto-clouds-wrap">
-          <div class="tto-cloud-item c1" style="top:12%; left:8%;">
-            <svg width="170" height="85" viewBox="0 0 160 80" fill="none">
-              <defs>
-                <linearGradient id="ttoCloudAGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stop-color="#FFFFFF" />
-                  <stop offset="50%" stop-color="#FAFCFF" />
-                  <stop offset="82%" stop-color="#EBF2F9" />
-                  <stop offset="100%" stop-color="#D9E5F1" />
-                </linearGradient>
-              </defs>
-              <path d="M 30 70 L 130 70 A 20 20 0 0 0 140 32 A 26 26 0 0 0 98 18 A 32 32 0 0 0 46 28 A 22 22 0 0 0 30 70 Z" fill="url(#ttoCloudAGrad)" />
-              <path d="M 30 70 L 130 70 A 20 20 0 0 0 140 60 C 110 65, 60 65, 30 70 Z" fill="#C4D6E8" opacity="0.45" />
-            </svg>
-          </div>
-          <div class="tto-cloud-item c2" style="top:28%; right:14%;">
-            <svg width="210" height="105" viewBox="0 0 160 80" fill="none">
-              <defs>
-                <linearGradient id="ttoCloudBGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stop-color="#FFFFFF" />
-                  <stop offset="50%" stop-color="#FAFCFF" />
-                  <stop offset="82%" stop-color="#EBF2F9" />
-                  <stop offset="100%" stop-color="#D9E5F1" />
-                </linearGradient>
-              </defs>
-              <path d="M 30 70 L 130 70 A 20 20 0 0 0 140 32 A 26 26 0 0 0 98 18 A 32 32 0 0 0 46 28 A 22 22 0 0 0 30 70 Z" fill="url(#ttoCloudBGrad)" />
-              <path d="M 30 70 L 130 70 A 20 20 0 0 0 140 60 C 110 65, 60 65, 30 70 Z" fill="#C4D6E8" opacity="0.45" />
-            </svg>
-          </div>
-        </div>
-        <!-- 太阳：轨道结构 —— .tto-sun-track 只做 translateY 升降（0×100vh 的锚线，
-             位移不改变自身绘制内容，合成器零重栅格化），.tto-sun-wrap 负责外观；
-             日出升到天顶、日落沉入山后，全程可见、相位完整 -->
-        <div class="tto-sun-track">
-          <div class="tto-sun-wrap">
-          <svg class="tto-sun-svg" viewBox="0 0 200 200" fill="none">
-            <defs>
-              <radialGradient id="ttoSunGlowOuter" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="#FFF7DC" stop-opacity="0.8" />
-                <stop offset="22%" stop-color="#FFE49B" stop-opacity="0.5" />
-                <stop offset="50%" stop-color="#FFC768" stop-opacity="0.22" />
-                <stop offset="78%" stop-color="#FF9E3E" stop-opacity="0.07" />
-                <stop offset="100%" stop-color="#FF8A2B" stop-opacity="0" />
-              </radialGradient>
-              <radialGradient id="ttoSunBall" cx="38%" cy="34%" r="68%">
-                <stop offset="0%" stop-color="#FFFFFF" />
-                <stop offset="22%" stop-color="#FFFBE4" />
-                <stop offset="48%" stop-color="#FFF0A8" />
-                <stop offset="72%" stop-color="#FFD86A" />
-                <stop offset="90%" stop-color="#FBB63F" />
-                <stop offset="100%" stop-color="#F09A28" />
-              </radialGradient>
-              <radialGradient id="ttoSunRim" cx="38%" cy="34%" r="68%">
-                <stop offset="78%" stop-color="#C25A08" stop-opacity="0" />
-                <stop offset="100%" stop-color="#C25A08" stop-opacity="0.16" />
-              </radialGradient>
-            </defs>
-            <circle cx="100" cy="100" r="100" fill="url(#ttoSunGlowOuter)" />
-            <circle cx="100" cy="100" r="62" fill="url(#ttoSunBall)" />
-            <circle cx="100" cy="100" r="62" fill="url(#ttoSunRim)" />
-            <ellipse cx="78" cy="70" rx="31" ry="17" transform="rotate(-24 78 70)" fill="#FFFEF9" opacity="0.45" />
-          </svg>
-          </div>
-        </div>
-        <!-- 月亮：弦月形状保留，但把单层平铺渐变换成「多层辉光 + 本体渐变 + 弱高光」，
-             和太阳共用同一套发光语言；小星保留作为呼应。月亮同样走轨道结构：
-             .tto-moon-track 升降（月落/月升），外观与光晕挂在 .tto-moon-wrap 上 -->
-        <div class="tto-moon-track">
-          <div class="tto-moon-wrap">
-          <svg class="tto-moon-svg" viewBox="0 0 120 120" fill="none">
-            <defs>
-              <radialGradient id="ttoMoonGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="#FDF3B0" stop-opacity="0.42" />
-                <stop offset="38%" stop-color="#FCE97F" stop-opacity="0.2" />
-                <stop offset="70%" stop-color="#F5D75A" stop-opacity="0.06" />
-                <stop offset="100%" stop-color="#F5D75A" stop-opacity="0" />
-              </radialGradient>
-              <linearGradient id="ttoMoonBody" x1="18%" y1="8%" x2="78%" y2="96%">
-                <stop offset="0%" stop-color="#FFFDF0" />
-                <stop offset="42%" stop-color="#FDF1A8" />
-                <stop offset="78%" stop-color="#F6D95E" />
-                <stop offset="100%" stop-color="#E8BE35" />
-              </linearGradient>
-            </defs>
-            <circle cx="58" cy="58" r="56" fill="url(#ttoMoonGlow)" />
-            <path d="M 62 14 A 44 44 0 1 0 98 86 A 37 37 0 1 1 62 14 Z" fill="url(#ttoMoonBody)" />
-            <path d="M 58 20 A 39 39 0 0 0 32 72" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" opacity="0.5" />
-            <path d="M 84 38 C 84 41.5 82 44 78 44 C 82 44 84 46.5 84 50 C 84 46.5 86 44 90 44 C 86 44 84 41.5 84 38 Z" fill="#FFFFFF" opacity="0.85" />
-          </svg>
-          </div>
-        </div>
-        ${buildAlpineLandscapeHtml()}
-      `
     document.body.appendChild(overlay)
     return overlay
+  }
+
+  // 过渡素材预热：墨潮 / 晨光潮 / 两套远山。只解码一次，真正起播时不再等网络
+  let ttcAssetsPreloaded = false
+  function preloadThemeTransitionAssets() {
+    if (ttcAssetsPreloaded) return
+    ttcAssetsPreloaded = true
+    ;['/ink-tide.webp', '/dawn-tide.webp', '/hills-day.svg', '/hills-night.svg'].forEach((src) => {
+      const img = new Image()
+      img.src = src
+    })
   }
 
   function triggerThemeTransition(nextTheme, commitChange) {
@@ -3805,17 +3745,20 @@ function init() {
     const isReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
     const overlay = ensureThemeOverlay()
+    preloadThemeTransitionAssets()
     isThemeAnimating = true
     const mode = nextTheme === 'dark' ? 'mode-sunset' : 'mode-sunrise'
     const TOTAL_MS = isReduced ? 420 : 2000
     const root = document.documentElement
 
-    // 先复位类名再通过双帧 rAF 触发 .active：让首帧布局/纹理提交与动画起播错开，避免首次点击起手掉帧
-    overlay.className = 'theme-transition-overlay'
+    // 先复位类名并挂上本次场景内容，再通过双帧 rAF 触发 .active：
+    // 让首帧布局/纹理提交与动画起播错开，避免首次点击起手掉帧
+    overlay.className = 'theme-transition-overlay ttc-overlay'
+    overlay.innerHTML = buildThemeTransitionHtml(mode)
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         root.classList.add('tto-running')
-        overlay.className = `theme-transition-overlay active ${mode}`
+        overlay.className = `theme-transition-overlay ttc-overlay active ${mode}`
 
         // 底色在中段切换：此时底层处于 visibility: hidden 且 transition 已禁用，零视觉闪烁与过渡开销
         setTimeout(
@@ -3827,7 +3770,8 @@ function init() {
 
         // 收尾留余量，确保 100% 帧播完再撤 overlay
         setTimeout(() => {
-          overlay.className = 'theme-transition-overlay'
+          overlay.className = 'theme-transition-overlay ttc-overlay'
+          overlay.innerHTML = ''
           root.classList.remove('tto-running')
           isThemeAnimating = false
         }, TOTAL_MS + 140)
@@ -3835,16 +3779,16 @@ function init() {
     })
   }
 
-  // 天象过渡层改为「按需预热」：原先空闲时预挂载整屏 overlay 并预解码山体图，
-  // 等于每次打开页面都为「可能永远不点的主题切换」付出一张整屏图（78KB）+ 一层大 DOM。
-  // 现在改为指针悬停 / 触摸 / 聚焦主题按钮时才预热，点下去时通常已就绪；
-  // 首次直接点击则当场预热后立即开播——山体图层在动画前段才淡入，通常来得及。
+  // 过渡层改为「按需预热」：空闲时不挂 overlay、不下载过渡素材，
+  // 只在指针悬停 / 触摸 / 聚焦主题按钮时才预挂 overlay 并预加载墨潮与远山，
+  // 点下去时通常已就绪；首次直接点击则当场预热后立即开播（动画前 8% 是静置帧，来得及）。
   let themeOverlayWarmed = false
   const warmThemeOverlay = () => {
     if (themeOverlayWarmed) return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     themeOverlayWarmed = true
     ensureThemeOverlay()
+    preloadThemeTransitionAssets()
   }
   const themeToggleBtn = $('#themeToggle')
   if (themeToggleBtn) {
