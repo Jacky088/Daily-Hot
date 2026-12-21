@@ -952,55 +952,177 @@ const CAT_ICONS = {
     '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M6 6h10"/><path d="M6 10h10"/></svg>',
 }
 
-// Hero 背景：只加载当前主题那一张（原先两张都 loading="eager"，另一张 opacity:0 也照下不误），
-// 并提供 800w 变体给窄屏——手机上 Hero 只有 ~358px 宽，没必要拉 1376px 原图。
-// 切换主题时由 syncHeroBackground() 在过渡层遮罩下换图（见下方主题切换逻辑）。
-function heroBgInfo(theme) {
-  const dark = theme === 'dark'
-  const name = dark ? 'hero-sunset-bg' : 'hero-morning-bg'
-  return {
-    cls: dark ? 'hero-bg-sunset' : 'hero-bg-morning',
-    src: `/${name}.webp`,
-    srcset: `/${name}-800.webp 800w, /${name}.webp 1376w`,
-  }
+// Hero 千里江山图韵味 SVG（浅色：朱砂日轮 + 石青石绿赭石淡染；深色：缃金弦月 + 星点 + 黛青暮山）
+function buildHeroShanshuiSvg(theme) {
+  const isDark = theme === 'dark'
+  const uid = isDark ? 'heroQLd' : 'heroQLl'
+
+  const farTop = isDark ? 'rgba(92, 136, 132, 0.28)' : 'rgba(96, 142, 134, 0.30)'
+  const farBot = isDark ? 'rgba(24, 28, 26, 0)' : 'rgba(245, 238, 224, 0)'
+  const midTop = isDark ? 'rgba(66, 118, 104, 0.42)' : 'rgba(72, 124, 106, 0.36)'
+  const midMid = isDark ? 'rgba(148, 126, 86, 0.16)' : 'rgba(190, 154, 96, 0.20)'
+  const midBot = isDark ? 'rgba(24, 22, 19, 0)' : 'rgba(245, 238, 224, 0)'
+  const nearTop = isDark ? 'rgba(34, 62, 58, 0.62)' : 'rgba(58, 98, 88, 0.34)'
+  const nearOchre = isDark ? 'rgba(168, 132, 82, 0.22)' : 'rgba(182, 142, 82, 0.26)'
+  const nearBot = isDark ? 'rgba(22, 20, 17, 0.06)' : 'rgba(242, 232, 212, 0.04)'
+  const crestLine = isDark ? 'rgba(186, 204, 178, 0.22)' : 'rgba(64, 108, 96, 0.24)'
+  const mistCol = isDark ? 'rgba(26, 24, 22, 0.72)' : 'rgba(250, 244, 232, 0.80)'
+  const waterLine = isDark ? 'rgba(218, 198, 162, 0.12)' : 'rgba(104, 128, 118, 0.16)'
+  const boatCol = isDark ? 'rgba(232, 212, 174, 0.45)' : 'rgba(68, 56, 44, 0.48)'
+
+  const celestial = isDark
+    ? `<defs>
+        <radialGradient id="${uid}_mHalo" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="rgba(228,198,138,0.34)"/>
+          <stop offset="48%" stop-color="rgba(205,176,120,0.12)"/>
+          <stop offset="100%" stop-color="rgba(205,176,120,0)"/>
+        </radialGradient>
+        <linearGradient id="${uid}_mBody" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#fbf3df"/>
+          <stop offset="56%" stop-color="#e3ca98"/>
+          <stop offset="100%" stop-color="#c39a5a"/>
+        </linearGradient>
+        <mask id="${uid}_crescent">
+          <rect width="580" height="168" fill="white"/>
+          <circle cx="461" cy="60" r="17" fill="black"/>
+        </mask>
+      </defs>
+      <circle cx="450" cy="68" r="44" fill="url(#${uid}_mHalo)"/>
+      <circle cx="450" cy="68" r="28" fill="none" stroke="rgba(218,192,138,0.20)" stroke-width="0.8" stroke-dasharray="2.5 4"/>
+      <circle cx="450" cy="68" r="18" fill="url(#${uid}_mBody)" mask="url(#${uid}_crescent)"/>
+      <path d="M352 46 L353 49.4 L356.4 50.4 L353 51.4 L352 54.8 L351 51.4 L347.6 50.4 L351 49.4 Z" fill="#ebd4a6" opacity="0.55"/>
+      <circle cx="388" cy="56" r="1.3" fill="#f5e9cc" opacity="0.45"/>
+      <circle cx="508" cy="48" r="1.2" fill="#e8c98a" opacity="0.42"/>
+      <circle cx="322" cy="60" r="1.05" fill="#f5e9cc" opacity="0.32"/>`
+    : `<defs>
+        <radialGradient id="${uid}_sHalo" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="rgba(186,58,36,0.24)"/>
+          <stop offset="52%" stop-color="rgba(186,58,36,0.09)"/>
+          <stop offset="100%" stop-color="rgba(186,58,36,0)"/>
+        </radialGradient>
+        <radialGradient id="${uid}_sCore" cx="38%" cy="34%" r="72%">
+          <stop offset="0%" stop-color="#df7250"/>
+          <stop offset="60%" stop-color="#b83726"/>
+          <stop offset="100%" stop-color="#962819"/>
+        </radialGradient>
+      </defs>
+      <circle cx="450" cy="68" r="44" fill="url(#${uid}_sHalo)"/>
+      <circle cx="450" cy="68" r="28" fill="none" stroke="rgba(173,47,28,0.18)" stroke-width="0.8" stroke-dasharray="2.5 4"/>
+      <circle cx="450" cy="68" r="19" fill="url(#${uid}_sCore)" opacity="0.68"/>`
+
+  return `<svg class="hero-shanshui-svg" viewBox="0 0 580 168" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="${uid}_far" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="${farTop}"/>
+        <stop offset="78%" stop-color="${farBot}"/>
+      </linearGradient>
+      <linearGradient id="${uid}_mid" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="${midTop}"/>
+        <stop offset="56%" stop-color="${midMid}"/>
+        <stop offset="92%" stop-color="${midBot}"/>
+      </linearGradient>
+      <linearGradient id="${uid}_near" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="${nearTop}"/>
+        <stop offset="48%" stop-color="${nearOchre}"/>
+        <stop offset="95%" stop-color="${nearBot}"/>
+      </linearGradient>
+      <linearGradient id="${uid}_mist" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="${mistCol}" stop-opacity="0"/>
+        <stop offset="38%" stop-color="${mistCol}" stop-opacity="0.82"/>
+        <stop offset="82%" stop-color="${mistCol}" stop-opacity="0.58"/>
+        <stop offset="100%" stop-color="${mistCol}" stop-opacity="0.16"/>
+      </linearGradient>
+    </defs>
+    ${celestial}
+    <path d="M24 168 C 72 146, 108 118, 152 122 C 188 125, 212 92, 254 90 C 292 88, 318 114, 356 106 C 394 98, 424 68, 466 72 C 502 75, 536 96, 580 86 L 580 168 Z" fill="url(#${uid}_far)"/>
+    <path d="M90 120 Q210 108 320 118 T540 112 L540 132 Q390 136 270 128 T90 132 Z" fill="url(#${uid}_mist)"/>
+    <path d="M126 168 C 172 150, 206 122, 246 116 C 278 111, 304 94, 336 98 C 368 102, 392 126, 424 114 C 456 102, 480 78, 514 82 C 542 85, 562 102, 580 98 L 580 168 Z" fill="url(#${uid}_mid)"/>
+    <path d="M246 116 C 278 111, 304 94, 336 98 C 354 100, 368 110, 386 116" fill="none" stroke="${crestLine}" stroke-width="1" stroke-linecap="round" opacity="0.72"/>
+    <path d="M424 114 C 456 102, 480 78, 514 82 C 534 84, 550 94, 566 99" fill="none" stroke="${crestLine}" stroke-width="1.1" stroke-linecap="round" opacity="0.78"/>
+    <ellipse cx="390" cy="134" rx="220" ry="13" fill="url(#${uid}_mist)"/>
+    <path d="M258 168 C 302 152, 338 134, 378 138 C 416 142, 444 126, 482 124 C 518 122, 548 132, 580 124 L 580 168 Z" fill="url(#${uid}_near)"/>
+    <path d="M312 146 C 336 138, 358 136, 378 138" fill="none" stroke="${crestLine}" stroke-width="0.9" stroke-linecap="round" opacity="0.55"/>
+    <g stroke="${waterLine}" stroke-width="0.9" stroke-linecap="round" fill="none">
+      <line x1="210" y1="152" x2="292" y2="152"/>
+      <line x1="330" y1="158" x2="420" y2="158"/>
+      <line x1="468" y1="154" x2="544" y2="154"/>
+    </g>
+    <g transform="translate(362, 145)" fill="${boatCol}">
+      <path d="M0 4 Q10 8.5 22 4 Q19 5.5 11 5.5 Q3 5.5 0 4 Z"/>
+      <path d="M7 4 Q9.5 0.5 13 4 Z" opacity="0.82"/>
+      <line x1="17" y1="4.5" x2="20" y2="0.5" stroke="${boatCol}" stroke-width="0.8" stroke-linecap="round"/>
+    </g>
+  </svg>`
 }
-// sizes：桌面 dpr1 用 800w、dpr2 用 1376w；≤820px 显式封顶到 250px，
-// 让 3x 手机也稳定选 800w 变体（358px 显示宽下仍有 2.2x 密度，足够清晰），
-// 否则 DPR3 会按 358×3=1074px 去拉 1376w 原图（多 46KB）
-const HERO_BG_SIZES = '(max-width: 820px) 250px, (max-width: 1280px) 100vw, 700px'
+
+function buildHeroSealSvg(theme) {
+  const isDark = theme === 'dark'
+  const inkTop = isDark ? '#cf4d34' : '#be3420'
+  const inkBot = isDark ? '#9c2d1b' : '#962314'
+  const glyphCol = isDark ? '#f7ecda' : '#fbf4e7'
+  return `<svg class="hero-seal-svg" viewBox="0 0 64 64" aria-hidden="true">
+    <defs>
+      <filter id="heroSealDistress" x="-12%" y="-12%" width="124%" height="124%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.11" numOctaves="3" seed="7" result="noise"/>
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.9" xChannelSelector="R" yChannelSelector="G" result="warped"/>
+        <feTurbulence type="fractalNoise" baseFrequency="0.45" numOctaves="2" seed="19" result="speck"/>
+        <feColorMatrix in="speck" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.35 1.48" result="maskAlpha"/>
+        <feComposite in="warped" in2="maskAlpha" operator="in"/>
+      </filter>
+      <linearGradient id="heroSealGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="${inkTop}"/>
+        <stop offset="100%" stop-color="${inkBot}"/>
+      </linearGradient>
+    </defs>
+    <g filter="url(#heroSealDistress)">
+      <rect x="3.5" y="3.5" width="57" height="57" rx="6" fill="url(#heroSealGrad)"/>
+      <rect x="8.5" y="8.5" width="47" height="47" rx="3" fill="none" stroke="${glyphCol}" stroke-width="1.2" opacity="0.38"/>
+      <text x="32" y="45.5" text-anchor="middle" fill="${glyphCol}"
+            font-family="'Noto Serif SC','Source Han Serif SC','Songti SC','STSong',SimSun,serif"
+            font-size="35" font-weight="700">热</text>
+    </g>
+  </svg>`
+}
+
 function syncHeroBackground() {
-  const info = heroBgInfo(document.documentElement.dataset.theme)
-  document.querySelectorAll('.hero-bg-img').forEach((img) => {
-    img.classList.toggle('hero-bg-sunset', info.cls === 'hero-bg-sunset')
-    img.classList.toggle('hero-bg-morning', info.cls === 'hero-bg-morning')
-    if (img.getAttribute('src') !== info.src) {
-      img.setAttribute('src', info.src)
-      img.setAttribute('srcset', info.srcset)
-    }
+  const theme = document.documentElement.dataset.theme
+  const isDark = theme === 'dark'
+  document.querySelectorAll('.hero-shanshui').forEach((wrap) => {
+    wrap.innerHTML = buildHeroShanshuiSvg(theme)
+  })
+  document.querySelectorAll('.hero-seal-wrap').forEach((wrap) => {
+    wrap.innerHTML = buildHeroSealSvg(theme)
+  })
+  document.querySelectorAll('.hero-colophon-text').forEach((el) => {
+    el.textContent = isDark ? '月照江山' : '烟波千里'
+  })
+  document.querySelectorAll('.hero-colophon-seal').forEach((el) => {
+    el.textContent = isDark ? '暮' : '晓'
   })
 }
 
 function buildHero() {
   const el = document.createElement('section')
   el.className = 'hero hero-sunset'
-  const bg = heroBgInfo(document.documentElement.dataset.theme)
+  const theme = document.documentElement.dataset.theme
+  const isDark = theme === 'dark'
   el.innerHTML = `
-    <div class="hero-bg-art" aria-hidden="true">
-      <img class="hero-bg-img ${bg.cls}" src="${bg.src}" srcset="${bg.srcset}" sizes="${HERO_BG_SIZES}" alt="" loading="eager" decoding="async">
-      <div class="hero-bg-overlay"></div>
-    </div>
+    <div class="hero-frame" aria-hidden="true"></div>
+    <div class="hero-shanshui" aria-hidden="true">${buildHeroShanshuiSvg(theme)}</div>
     <div class="hero-main">
-      <div class="hero-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="${HERO_FLAME_PATH}" fill="#fff"/></svg>
-      </div>
+      <div class="hero-icon hero-seal-wrap" aria-hidden="true">${buildHeroSealSvg(theme)}</div>
       <div class="hero-body">
-        <div class="hero-title">每日热榜<span class="hero-sub">[ 一站览尽天下事 ]</span></div>
-        <p class="hero-desc">聚合微博、知乎、B站、抖音等主流平台实时热点，热榜动态实时更新</p>
+        <div class="hero-title">每日热榜<span class="hero-sub">一站览尽天下事</span></div>
+        <p class="hero-desc">聚合微博、知乎、B站、抖音等主流平台实时热点，一页静观天下风向</p>
         <div class="hero-stats">
-          <span class="hero-chip">🕒 <span>更新于 <b id="heroTime">${heroTimeText()}</b></span></span>
-          <span class="hero-chip">📊 <span><b>${EPS.length}</b> 个热榜模块</span></span>
-          <span class="hero-chip">⭐ <span><b>${CATS.length - 1}</b> 大分类</span></span>
+          <span class="hero-chip"><i class="hero-chip-dot" aria-hidden="true"></i><span>更新 <b id="heroTime">${heroTimeText()}</b></span></span>
+          <span class="hero-chip"><span><b>${EPS.length}</b> 热榜源</span></span>
+          <span class="hero-chip"><span><b>${CATS.length - 1}</b> 大分类</span></span>
         </div>
+      </div>
+      <div class="hero-colophon" aria-hidden="true">
+        <span class="hero-colophon-text">${isDark ? '月照江山' : '烟波千里'}</span>
+        <span class="hero-colophon-seal">${isDark ? '暮' : '晓'}</span>
       </div>
     </div>`
   return el
@@ -3687,12 +3809,28 @@ function init() {
     '<div class="ttc-grain"></div>' +
     '</div>'
 
+  const ttcMoonSvg =
+    '<svg class="ttc-moon-svg" viewBox="0 0 120 120" aria-hidden="true">' +
+    '<defs>' +
+    '<linearGradient id="ttcMoonGrad" x1="0%" y1="0%" x2="100%" y2="100%">' +
+    '<stop offset="0%" stop-color="#fbf3df"/>' +
+    '<stop offset="56%" stop-color="#e3ca98"/>' +
+    '<stop offset="100%" stop-color="#c39a5a"/>' +
+    '</linearGradient>' +
+    '<mask id="ttcMoonCrescent">' +
+    '<rect width="120" height="120" fill="white"/>' +
+    '<circle cx="80" cy="46" r="44" fill="black"/>' +
+    '</mask>' +
+    '</defs>' +
+    '<circle cx="60" cy="60" r="48" fill="url(#ttcMoonGrad)" mask="url(#ttcMoonCrescent)"/>' +
+    '</svg>'
+
   const ttcNightScene = () =>
     '<div class="ttc-night-scene">' +
     '<div class="ttc-night-sky"></div>' +
     ttcCloudsHtml('ttc-night-clouds') +
     `<div class="ttc-stars">${ttcStarsHtml()}</div>` +
-    '<div class="ttc-moon-track"><div class="ttc-moon-wrap"><div class="ttc-moon"></div></div></div>' +
+    `<div class="ttc-moon-track"><div class="ttc-moon-wrap"><div class="ttc-moon ttc-moon-crescent">${ttcMoonSvg}</div></div></div>` +
     '<img class="ttc-hills ttc-hills-night" src="/hills-night.svg" alt="" decoding="async">' +
     '<div class="ttc-grain"></div>' +
     '</div>'
@@ -4102,9 +4240,11 @@ function init() {
         centerInContainer(catPills, btn, true)
       }
     }
+    // 定位任何卡片都解除折叠态，保证左侧分类目录展开并滚到目标项
+    nav.classList.remove('sub-collapsed')
     activeModuleId = ep.id
     refreshSubs()
-    // 窄屏：让选中的模块 chip 在 chips 条内居中（切分类时等 strip 重建后执行）
+    // 桌面与窄屏均把选中模块滚入菜单可视区（切分类时等 DOM 展开完成）
     if (switched) setTimeout(() => focusSubChip(ep.id), 80)
     else focusSubChip(ep.id)
     // 分类未切换时卡片本就在 DOM 里，跳过完整 render：render 会把整页连同数据源
@@ -12848,12 +12988,16 @@ const DEC_PIPS = {
     [68, 73],
   ],
 }
-const DEC_FACE_SVG = (n) =>
-  `<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="3" y="3" width="94" height="94" rx="20" fill="url(#decDieGrad)" stroke="rgba(0,0,0,0.12)" />${DEC_PIPS[
+const DEC_FACE_SVG = (n) => {
+  const isRed = n === 1 || n === 4
+  const pipFill = isRed ? 'var(--dec-pip-red, #c23420)' : 'var(--dec-pip-ink, #2b221a)'
+  const r = n === 1 ? 11.5 : 8.5
+  return `<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="3" y="3" width="94" height="94" rx="20" fill="url(#decDieGrad)" stroke="var(--dec-die-edge, rgba(0,0,0,0.14))" stroke-width="1.5" />${DEC_PIPS[
     n
   ]
-    .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9" fill="#3d3d4a" />`)
+    .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${pipFill}" />`)
     .join('')}</svg>`
+}
 // 六面在立方体上的摆位 (骰子边长 110px -> 位移 55px)
 const DEC_FACE_TF = {
   1: 'translateZ(55px)',
@@ -12929,8 +13073,8 @@ function rDecision(_, c) {
       <div class="tool-dec-display">
         <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
           <linearGradient id="decDieGrad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#ffffff" />
-            <stop offset="100%" stop-color="#e9ebf0" />
+            <stop offset="0%" style="stop-color: var(--dec-die-top, #fffdf6)" />
+            <stop offset="100%" style="stop-color: var(--dec-die-bot, #e8dbc2)" />
           </linearGradient>
         </defs></svg>
         <div class="dec-dice-scene" id="decDiceScene">
@@ -13001,11 +13145,11 @@ function rDecision(_, c) {
             <rect x="157" y="60" width="9" height="84" rx="4.5" fill="rgba(0,0,0,0.045)" />
             <rect x="34" y="60" width="5" height="84" rx="2.5" fill="rgba(255,255,255,0.4)" />
 
-            <!-- 招牌药丸: 一碗热汤面 + MENU -->
-            <rect x="72" y="59" width="56" height="15" rx="7.5" fill="#f0544c" stroke="rgba(0,0,0,0.06)" />
-            <path d="M92 66 a8 8 0 0 0 16 0 Z" fill="#fff6ec" />
-            <rect x="96.6" y="74.4" width="6.8" height="1.8" rx="0.9" fill="#fff6ec" opacity="0.85" />
-            <text x="117" y="70.5" text-anchor="middle" font-size="7.5" font-weight="700" fill="#fff6ec">MENU</text>
+            <!-- 招牌药丸: 一碗热汤面 + MENU（居中排布，图标与文字留足间距不重叠） -->
+            <rect x="66" y="59" width="68" height="16" rx="8" fill="#c44a32" stroke="rgba(0,0,0,0.08)" />
+            <path d="M77 66.2 a6.5 6.5 0 0 0 13 0 Z" fill="#fff6ec" />
+            <rect x="80.5" y="72.4" width="6" height="1.4" rx="0.7" fill="#fff6ec" opacity="0.85" />
+            <text x="110" y="69.8" text-anchor="middle" font-size="8" font-weight="700" letter-spacing="0.8" fill="#fff6ec">MENU</text>
 
             <!-- 屏幕: 深色 bezel + 扫描线 + 荧光描边 -->
             <rect x="44" y="82" width="112" height="36" rx="10" fill="#262b3a" stroke="#eec08a" stroke-opacity="0.55" />
@@ -13026,12 +13170,12 @@ function rDecision(_, c) {
             <circle cx="106" cy="128.5" r="1.7" fill="#f0705c" opacity="0.85" />
             <circle cx="115" cy="128.5" r="1.7" fill="#7dd3a8" opacity="0.85" />
 
-            <!-- 出票口: 内凹暗槽 + 出纸白边 + 两侧螺钉 -->
-            <rect x="54" y="136" width="92" height="12" rx="6" fill="url(#decSlotGrad)" />
-            <rect x="58" y="137.5" width="84" height="3" rx="1.5" fill="rgba(255,255,255,0.22)" />
-            <rect x="56" y="146" width="88" height="1.5" rx="0.75" fill="rgba(255,255,255,0.16)" />
-            <circle cx="49" cy="142" r="1.7" fill="#e8a568" stroke="rgba(0,0,0,0.12)" />
-            <circle cx="151" cy="142" r="1.7" fill="#e8a568" stroke="rgba(0,0,0,0.12)" />
+            <!-- 出票口: 加宽内凹暗槽 + 出纸白边 + 两侧螺钉 -->
+            <rect x="40" y="136" width="120" height="12" rx="6" fill="url(#decSlotGrad)" />
+            <rect x="44" y="137.5" width="112" height="3" rx="1.5" fill="rgba(255,255,255,0.22)" />
+            <rect x="42" y="146" width="116" height="1.5" rx="0.75" fill="rgba(255,255,255,0.16)" />
+            <circle cx="35" cy="142" r="1.7" fill="#e8a568" stroke="rgba(0,0,0,0.12)" />
+            <circle cx="165" cy="142" r="1.7" fill="#e8a568" stroke="rgba(0,0,0,0.12)" />
 
             <!-- 支脚与地面 -->
             <rect x="44" y="150" width="20" height="11" rx="4.5" fill="#e08556" />
