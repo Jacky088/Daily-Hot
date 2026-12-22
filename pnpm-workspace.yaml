@@ -3,6 +3,8 @@
 # undici / ip-address 无需钉：其直接依赖声明的是宽范围，自然解析到已修复版本
 overrides:
   minimist: ^0.2.4
+  # parse5 < 8.1.1 存在低代理对配对导致的拒绝服务漏洞（GHSA-wp8c-jm64-5g84，cheerio 传递依赖）
+  parse5: 8.1.1
 
 onlyBuiltDependencies:
   - 'esbuild'
