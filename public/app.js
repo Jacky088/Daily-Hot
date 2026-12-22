@@ -952,23 +952,11 @@ const CAT_ICONS = {
     '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M6 6h10"/><path d="M6 10h10"/></svg>',
 }
 
-// Hero 千里江山图韵味 SVG（浅色：朱砂日轮 + 石青石绿赭石淡染；深色：缃金弦月 + 星点 + 黛青暮山）
+// Hero 千里江山图背景层：真迹裁片位图 + 原版朱砂日轮 / 缃金弦月（SVG 叠层，位置与辉光沿用原坐标）
 function buildHeroShanshuiSvg(theme) {
   const isDark = theme === 'dark'
   const uid = isDark ? 'heroQLd' : 'heroQLl'
-
-  const farTop = isDark ? 'rgba(92, 136, 132, 0.28)' : 'rgba(96, 142, 134, 0.30)'
-  const farBot = isDark ? 'rgba(24, 28, 26, 0)' : 'rgba(245, 238, 224, 0)'
-  const midTop = isDark ? 'rgba(66, 118, 104, 0.42)' : 'rgba(72, 124, 106, 0.36)'
-  const midMid = isDark ? 'rgba(148, 126, 86, 0.16)' : 'rgba(190, 154, 96, 0.20)'
-  const midBot = isDark ? 'rgba(24, 22, 19, 0)' : 'rgba(245, 238, 224, 0)'
-  const nearTop = isDark ? 'rgba(34, 62, 58, 0.62)' : 'rgba(58, 98, 88, 0.34)'
-  const nearOchre = isDark ? 'rgba(168, 132, 82, 0.22)' : 'rgba(182, 142, 82, 0.26)'
-  const nearBot = isDark ? 'rgba(22, 20, 17, 0.06)' : 'rgba(242, 232, 212, 0.04)'
-  const crestLine = isDark ? 'rgba(186, 204, 178, 0.22)' : 'rgba(64, 108, 96, 0.24)'
-  const mistCol = isDark ? 'rgba(26, 24, 22, 0.72)' : 'rgba(250, 244, 232, 0.80)'
-  const waterLine = isDark ? 'rgba(218, 198, 162, 0.12)' : 'rgba(104, 128, 118, 0.16)'
-  const boatCol = isDark ? 'rgba(232, 212, 174, 0.45)' : 'rgba(68, 56, 44, 0.48)'
+  const imgSrc = isDark ? '/qianli-hero-wide-dark.webp' : '/qianli-hero-wide-light.webp'
 
   const celestial = isDark
     ? `<defs>
@@ -1010,49 +998,10 @@ function buildHeroShanshuiSvg(theme) {
       <circle cx="450" cy="68" r="28" fill="none" stroke="rgba(173,47,28,0.18)" stroke-width="0.8" stroke-dasharray="2.5 4"/>
       <circle cx="450" cy="68" r="19" fill="url(#${uid}_sCore)" opacity="0.68"/>`
 
-  return `<svg class="hero-shanshui-svg" viewBox="0 0 580 168" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
-    <defs>
-      <linearGradient id="${uid}_far" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stop-color="${farTop}"/>
-        <stop offset="78%" stop-color="${farBot}"/>
-      </linearGradient>
-      <linearGradient id="${uid}_mid" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stop-color="${midTop}"/>
-        <stop offset="56%" stop-color="${midMid}"/>
-        <stop offset="92%" stop-color="${midBot}"/>
-      </linearGradient>
-      <linearGradient id="${uid}_near" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stop-color="${nearTop}"/>
-        <stop offset="48%" stop-color="${nearOchre}"/>
-        <stop offset="95%" stop-color="${nearBot}"/>
-      </linearGradient>
-      <linearGradient id="${uid}_mist" x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop offset="0%" stop-color="${mistCol}" stop-opacity="0"/>
-        <stop offset="38%" stop-color="${mistCol}" stop-opacity="0.82"/>
-        <stop offset="82%" stop-color="${mistCol}" stop-opacity="0.58"/>
-        <stop offset="100%" stop-color="${mistCol}" stop-opacity="0.16"/>
-      </linearGradient>
-    </defs>
+  return `<img class="hero-shanshui-img" src="${imgSrc}" alt="" decoding="async" draggable="false">
+    <svg class="hero-celestial-svg" viewBox="0 0 580 168" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
     ${celestial}
-    <path d="M24 168 C 72 146, 108 118, 152 122 C 188 125, 212 92, 254 90 C 292 88, 318 114, 356 106 C 394 98, 424 68, 466 72 C 502 75, 536 96, 580 86 L 580 168 Z" fill="url(#${uid}_far)"/>
-    <path d="M90 120 Q210 108 320 118 T540 112 L540 132 Q390 136 270 128 T90 132 Z" fill="url(#${uid}_mist)"/>
-    <path d="M126 168 C 172 150, 206 122, 246 116 C 278 111, 304 94, 336 98 C 368 102, 392 126, 424 114 C 456 102, 480 78, 514 82 C 542 85, 562 102, 580 98 L 580 168 Z" fill="url(#${uid}_mid)"/>
-    <path d="M246 116 C 278 111, 304 94, 336 98 C 354 100, 368 110, 386 116" fill="none" stroke="${crestLine}" stroke-width="1" stroke-linecap="round" opacity="0.72"/>
-    <path d="M424 114 C 456 102, 480 78, 514 82 C 534 84, 550 94, 566 99" fill="none" stroke="${crestLine}" stroke-width="1.1" stroke-linecap="round" opacity="0.78"/>
-    <ellipse cx="390" cy="134" rx="220" ry="13" fill="url(#${uid}_mist)"/>
-    <path d="M258 168 C 302 152, 338 134, 378 138 C 416 142, 444 126, 482 124 C 518 122, 548 132, 580 124 L 580 168 Z" fill="url(#${uid}_near)"/>
-    <path d="M312 146 C 336 138, 358 136, 378 138" fill="none" stroke="${crestLine}" stroke-width="0.9" stroke-linecap="round" opacity="0.55"/>
-    <g stroke="${waterLine}" stroke-width="0.9" stroke-linecap="round" fill="none">
-      <line x1="210" y1="152" x2="292" y2="152"/>
-      <line x1="330" y1="158" x2="420" y2="158"/>
-      <line x1="468" y1="154" x2="544" y2="154"/>
-    </g>
-    <g transform="translate(362, 145)" fill="${boatCol}">
-      <path d="M0 4 Q10 8.5 22 4 Q19 5.5 11 5.5 Q3 5.5 0 4 Z"/>
-      <path d="M7 4 Q9.5 0.5 13 4 Z" opacity="0.82"/>
-      <line x1="17" y1="4.5" x2="20" y2="0.5" stroke="${boatCol}" stroke-width="0.8" stroke-linecap="round"/>
-    </g>
-  </svg>`
+    </svg>`
 }
 
 function buildHeroSealSvg(theme) {
@@ -1157,6 +1106,10 @@ let heroWeatherEditing = false
 const HW_RAIL_MIN_WIDTH = 1280 // 大于这个宽度右栏才存在
 const _HW_DRAWER_MAX_WIDTH = 900 // 小于等于这个宽度侧栏才收成抽屉
 let heroWeatherEl = null
+// 最近一次真正写入卡片 HTML 时使用的数据对象与编辑态：
+// 同一份数据在切分类/重建宿主时只需搬动节点，不再重复 innerHTML 重写（图片重解码 + 动画重播会闪）
+let heroWeatherPaintedRef = null
+let heroWeatherPaintedEditing = null
 
 function heroWeatherNode() {
   if (!heroWeatherEl) {
@@ -1563,12 +1516,22 @@ function paintHeroWeather() {
     box.hidden = true
     return
   }
-  box.innerHTML = heroWeatherHtml(heroWeather, heroWeatherEditing)
-  box.style.background = hwSkyGradient(heroWeather)
-  // 雨滴 / 雪花的随机图块必须赶在绘制之后、绑定之前注入：
-  // 它们不在 heroWeatherHtml 的模板里（那张图块是几百个字符的 data URI，
-  // 塞进模板会让 HTML 字符串没法读），而是渲染完再按天气类型和强度算出来贴上去
-  applyHeroWeatherFx(box)
+  // 同一份数据 + 同一编辑态、节点里也还有内容：直接复用现有 DOM。
+  // 切分类 → renderRail()/loadHeroWeather() 都会调到这里，若每次都 innerHTML 重写，
+  // 地形图/3D 图标会重新创建、天气动画重新起播，肉眼就是天气卡闪一下
+  const alreadyPainted =
+    heroWeatherPaintedRef === heroWeather && heroWeatherPaintedEditing === heroWeatherEditing && !!box.firstElementChild
+  if (!alreadyPainted) {
+    box.innerHTML = heroWeatherHtml(heroWeather, heroWeatherEditing)
+    box.style.background = hwSkyGradient(heroWeather)
+    // 雨滴 / 雪花的随机图块必须赶在绘制之后、绑定之前注入：
+    // 它们不在 heroWeatherHtml 的模板里（那张图块是几百个字符的 data URI，
+    // 塞进模板会让 HTML 字符串没法读），而是渲染完再按天气类型和强度算出来贴上去
+    applyHeroWeatherFx(box)
+    heroWeatherPaintedRef = heroWeather
+    heroWeatherPaintedEditing = heroWeatherEditing
+    bindHeroWeatherEvents(box)
+  }
   // 悬浮提示里交代清楚定位依据：定位成功显示探测到的 IP，失败则说明用的是默认城市
   const src = heroWeather.source || {}
   const srcText =
@@ -1582,7 +1545,6 @@ function paintHeroWeather() {
   box.title = `点击查看 7 天详细天气预报 · ${srcText} · 数据源：${provider} · 点击铅笔切换城市`
   box.hidden = false
   box.classList.toggle('editing', heroWeatherEditing)
-  bindHeroWeatherEvents(box)
   if (
     !heroWeatherEditing &&
     typeof location !== 'undefined' &&
@@ -3337,6 +3299,7 @@ let curCat = 'all'
 let curView = 'home'
 // 首页聚合数据与平台筛选（'all' = 综合）
 let homeData = null
+let homeDataTs = 0
 const urlPlat = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('plat') : null
 let homeFilter = urlPlat || 'all'
 let homeKeywordFilter = null // 当前热词筛选（null 为不筛选）
@@ -3805,7 +3768,7 @@ function init() {
     '<div class="ttc-day-glow"></div>' +
     ttcCloudsHtml('ttc-day-clouds') +
     '<div class="ttc-sun-track"><div class="ttc-sun-wrap"><div class="ttc-sun"></div></div></div>' +
-    '<img class="ttc-hills ttc-hills-day" src="/hills-day.svg" alt="" decoding="async">' +
+    '<img class="ttc-hills ttc-hills-day" src="/qianli-trans-light.webp" alt="" decoding="async">' +
     '<div class="ttc-grain"></div>' +
     '</div>'
 
@@ -3831,7 +3794,7 @@ function init() {
     ttcCloudsHtml('ttc-night-clouds') +
     `<div class="ttc-stars">${ttcStarsHtml()}</div>` +
     `<div class="ttc-moon-track"><div class="ttc-moon-wrap"><div class="ttc-moon ttc-moon-crescent">${ttcMoonSvg}</div></div></div>` +
-    '<img class="ttc-hills ttc-hills-night" src="/hills-night.svg" alt="" decoding="async">' +
+    '<img class="ttc-hills ttc-hills-night" src="/qianli-trans-dark.webp" alt="" decoding="async">' +
     '<div class="ttc-grain"></div>' +
     '</div>'
 
@@ -3864,7 +3827,14 @@ function init() {
   function preloadThemeTransitionAssets() {
     if (ttcAssetsPreloaded) return
     ttcAssetsPreloaded = true
-    ;['/ink-tide.webp', '/dawn-tide.webp', '/hills-day.svg', '/hills-night.svg'].forEach((src) => {
+    ;[
+      '/ink-tide.webp',
+      '/dawn-tide.webp',
+      '/qianli-trans-light.webp',
+      '/qianli-trans-dark.webp',
+      '/qianli-hero-wide-light.webp',
+      '/qianli-hero-wide-dark.webp',
+    ].forEach((src) => {
       const img = new Image()
       img.src = src
     })
@@ -4942,6 +4912,9 @@ function setupCardLazyObserver() {
 function renderImpl() {
   const main = $('#main')
   main.innerHTML = ''
+  // 首屏之外的重建不再重播卡片入场动画：点侧栏切分类/回首页/定位都是整页重建，
+  // 若每张卡都从 opacity:0 + translateY(8px) 重新淡入，整页会明显闪一下
+  main.classList.toggle('cards-settled', firstRenderDone)
   const rail = $('#rail')
 
   // 聚合首页：跨平台混排榜单 + 右侧信息栏。与分类卡片页共用 #main，靠 curView 分流
@@ -4959,7 +4932,14 @@ function renderImpl() {
     if (!firstRenderDone) {
       firstRenderDone = true
       splash.begin(1)
-      loadHome().finally(() => splash.step())
+      // 本地已有缓存时 loadHome 会同步把内容画出来（过期缓存走 SWR 后台刷新），
+      // 遮罩不必等网络回来再退场；无缓存仍等首份聚合结果（splash 自身有 3.5s 兜底）
+      if (readHomeCache()) {
+        loadHome()
+        splash.step()
+      } else {
+        loadHome().finally(() => splash.step())
+      }
     } else {
       loadHome()
     }
@@ -5920,8 +5900,11 @@ document.addEventListener('click', (e) => {
 })
 
 // 全局弹窗滚动锁（防止滚动条消失引发页面抖动/横向膨胀）
+// 同时锁 html 与 body：iOS Safari 上单独锁 body overflow:hidden 对触摸滚动锁不牢，
+// 弹窗内滑动时底层页面仍可能跟着滚，透过半透明遮罩看就是页面在晃/闪
 let modalScrollLockCount = 0
 let originalBodyPaddingRight = ''
+let originalHtmlOverflow = ''
 
 function lockModalScroll() {
   modalScrollLockCount++
@@ -5934,14 +5917,22 @@ function lockModalScroll() {
         document.body.style.paddingRight = `${scrollbarWidth}px`
       }
     }
+    originalHtmlOverflow = document.documentElement.style.overflow || ''
+    document.documentElement.style.overflow = 'hidden'
     document.body.style.overflow = 'hidden'
+    // 旧内核 WebView（Android Via 等）在弹窗滚动时，固定在最顶层的 body::after
+    // 纸纹覆盖层会引起整屏重合成闪烁；弹窗打开期间先收起它，关闭后恢复
+    document.documentElement.classList.add('modal-open')
   }
 }
 
 function unlockModalScroll() {
   modalScrollLockCount = Math.max(0, modalScrollLockCount - 1)
   if (modalScrollLockCount === 0) {
+    document.documentElement.style.overflow = originalHtmlOverflow
+    originalHtmlOverflow = ''
     document.body.style.overflow = ''
+    document.documentElement.classList.remove('modal-open')
     if (originalBodyPaddingRight !== '') {
       document.body.style.paddingRight = originalBodyPaddingRight
       originalBodyPaddingRight = ''
@@ -6138,17 +6129,21 @@ function initCalendarModal() {
   }
 
   let isClosing = false
+  let scrollLocked = false
   const openModal = () => {
     isClosing = false
     overlay.hidden = false
     overlay.classList.remove('is-closing')
     overlay.classList.add('is-open')
-    lockModalScroll()
+    if (!scrollLocked) {
+      scrollLocked = true
+      lockModalScroll()
+    }
     const d = new Date()
     calModalYear = d.getFullYear()
     calModalMonth = d.getMonth() + 1
     loadModalData(calModalYear, calModalMonth)
-    closeBtn.focus()
+    closeBtn.focus({ preventScroll: true })
   }
 
   const closeModal = () => {
@@ -6156,7 +6151,8 @@ function initCalendarModal() {
     isClosing = true
     overlay.classList.remove('is-open')
     overlay.classList.add('is-closing')
-    unlockModalScroll()
+    // 滚动锁与 modal-open 延后到退场结束再释放：退场途中就恢复 html/body overflow
+    // 和纸纹层，会让旧内核（Android Via 等）同时做底层重排 + 卡片退场合成而闪屏
 
     const onEnd = (e) => {
       if (e.target !== overlay && e.target !== card) return
@@ -6171,6 +6167,10 @@ function initCalendarModal() {
         overlay.hidden = true
         overlay.classList.remove('is-closing')
         isClosing = false
+        if (scrollLocked) {
+          scrollLocked = false
+          unlockModalScroll()
+        }
       }
     }
     overlay.addEventListener('animationend', onEnd)
@@ -6325,14 +6325,27 @@ function initWeatherModal() {
   if (!overlay || !card || !closeBtn || !body) return
 
   let isClosing = false
+  let scrollLocked = false
   let currentCity = ''
+  // 请求序号：换城市/重开/关闭后，旧请求回包不再落笔，避免内容闪回上一座城市
+  let loadSeq = 0
+  let loadingTimer = 0
+  const clearLoadingTimer = () => {
+    if (loadingTimer) {
+      clearTimeout(loadingTimer)
+      loadingTimer = 0
+    }
+  }
 
   const closeModal = () => {
     if (overlay.hidden || isClosing) return
     isClosing = true
+    loadSeq++
+    clearLoadingTimer()
     overlay.classList.remove('is-open')
     overlay.classList.add('is-closing')
-    unlockModalScroll()
+    // 滚动锁与 modal-open 延后到退场结束再释放：退场途中就恢复 html/body overflow
+    // 和纸纹层，会让旧内核（Android Via 等）同时做底层重排 + 卡片退场合成而闪屏
 
     const onEnd = (e) => {
       if (e.target !== overlay && e.target !== card) return
@@ -6347,6 +6360,10 @@ function initWeatherModal() {
         overlay.hidden = true
         overlay.classList.remove('is-closing')
         isClosing = false
+        if (scrollLocked) {
+          scrollLocked = false
+          unlockModalScroll()
+        }
       }
     }
     overlay.addEventListener('animationend', onEnd)
@@ -6508,9 +6525,11 @@ function initWeatherModal() {
     `
 
     body.innerHTML = `${heroHtml}${forecastHtml}${footHtml}`
+    body.dataset.city = String(cityName || '').replace(/市$/, '')
   }
 
   const renderLoading = () => {
+    body.removeAttribute('data-city')
     body.innerHTML = `
       <div class="wx-loading-state">
         <div class="wx-spinner"></div>
@@ -6520,6 +6539,7 @@ function initWeatherModal() {
   }
 
   const renderError = (err) => {
+    body.removeAttribute('data-city')
     body.innerHTML = `
       <div class="wx-error-state">
         <div style="font-size: 28px;">⚠️</div>
@@ -6532,6 +6552,8 @@ function initWeatherModal() {
   }
 
   const loadWeatherData = async (city) => {
+    const seq = ++loadSeq
+    clearLoadingTimer()
     const currentLocCity = String(
       (heroWeather && heroWeather.location && (heroWeather.location.city || heroWeather.location.name)) || '',
     ).replace(/市$/, '')
@@ -6555,13 +6577,25 @@ function initWeatherModal() {
       return
     }
 
-    renderLoading()
+    // 需要网络请求才出数据：同城市重开时先保留旧内容，超过 120ms 还没回来再显示骨架，
+    // 避免「骨架一闪就被内容替换」的双重绘制；换城市时立刻显示骨架按住旧城市内容
+    const shownCity = body.dataset.city || ''
+    if (shownCity && shownCity === String(city || currentLocCity || '').replace(/市$/, '')) {
+      loadingTimer = setTimeout(() => {
+        loadingTimer = 0
+        if (seq === loadSeq && !overlay.hidden) renderLoading()
+      }, 120)
+    } else {
+      renderLoading()
+    }
 
     try {
       const qCity = city || currentLocCity || ''
       const res = await fetch(`/v2/weather/forecast?city=${encodeURIComponent(qCity)}&days=7`)
+      if (seq !== loadSeq) return
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const json = await res.json()
+      if (seq !== loadSeq) return
       if (json.code !== 200 || !json.data) throw new Error(json.message || '获取失败')
 
       const combinedData = {
@@ -6575,8 +6609,11 @@ function initWeatherModal() {
         if (firstKey) weatherForecastCache.delete(firstKey)
       }
       weatherForecastCache.set(cacheKey, { data: combinedData, timestamp: Date.now() })
+      clearLoadingTimer()
       renderModalData(combinedData, json.data.location?.city || qCity)
     } catch (err) {
+      if (seq !== loadSeq) return
+      clearLoadingTimer()
       console.error('[wx-modal]', err)
       // 如果有 heroWeather 哪怕只有部分，依然兜底渲染
       if (heroWeather) {
@@ -6592,7 +6629,10 @@ function initWeatherModal() {
     overlay.hidden = false
     overlay.classList.remove('is-closing')
     overlay.classList.add('is-open')
-    lockModalScroll()
+    if (!scrollLocked) {
+      scrollLocked = true
+      lockModalScroll()
+    }
 
     const targetCity =
       city ||
@@ -6605,7 +6645,7 @@ function initWeatherModal() {
     if (titleText) titleText.textContent = '天气预报'
 
     loadWeatherData(currentCity)
-    closeBtn.focus()
+    closeBtn.focus({ preventScroll: true })
   }
 
   closeBtn.addEventListener('click', (e) => {
@@ -7404,7 +7444,7 @@ document.addEventListener('animationend', (e) => {
 // 顺带：.fs-unit 没有 inline animation（fadeIn 摘除只发生在 .card 上），
 // 但统一走 WAAPI 最稳，不碰任何 CSS animation 属性。
 // 原生全屏的进出场由浏览器自带缩放动画，不需要（也不能）叠加
-const FS_ANIM_MS = { enter: 200, leave: 150 }
+const FS_ANIM_MS = { enter: 200, leave: 110 }
 function fsAnimAllowed() {
   return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
@@ -7440,15 +7480,19 @@ function cardFsActive(card) {
 }
 
 // 进入伪全屏（iOS 无 Fullscreen API / 全屏请求被拒/挂起的兜底）。
-// 伪全屏会临时锁 html 滚动（overflow:hidden），浏览器会把滚动位置重置到 0；
-// 先记下当前位置，退出时恢复，否则用户会被甩回分类顶部。
-// prevScrollY：原生全屏降级续接时外部传入「进入原生前」的基准——降级瞬间
-// scrollY 已被全屏钳制，此时读 window.scrollY 是错的。
-// 幂等：看门狗先落伪全屏、全屏请求随后才 reject 时会被再次调用，此时沿用首次
-// 记录的 prevScroller/prevScrollY——否则二次进入把「已锁住的 hidden」当成原值，
-// 退出后页面永久无法滚动
-function fsEnterFake(card, prevScrollY) {
+// 伪全屏会临时锁 html 滚动（overflow:hidden），卡片也会脱离网格流导致页面变矮、
+// 滚动位置被浏览器钳位；所以必须在改任何类之前就把「进入前的滚动位置与卡片视口位置」
+// 记下来，退出时才能原样放回去。
+// prevScrollY / prevCardTop：原生全屏降级续接时外部传入「进入原生/首次调用前」的基准——
+// 降级瞬间卡片已经很宽/已收进固定层，此刻再读 window.scrollY 或 rect 都是错的。
+// 幂等：看门狗先落伪全屏、全屏请求随后才 reject 时会被再次调用，此时沿用首次记录。
+function fsEnterFake(card, prevScrollY, prevCardTop) {
   const prev = fsState.get(card)
+  // 必须在 classList.add('fs-fake') 之前读：加上后卡片 position:fixed 脱离文档流，
+  // 页面立即变矮，window.scrollY 会被浏览器同步/异步钳到新的最大滚动值，
+  // 读到的就是被截断的假值 —— 退出后卡片自然回不到原位，且每次截断量不同
+  const yAtEntry = window.scrollY
+  const topAtEntry = card.getBoundingClientRect().top
   card.classList.add('fs-fake')
   document.documentElement.classList.add('fs-fake-on')
   fsState.set(card, {
@@ -7459,22 +7503,30 @@ function fsEnterFake(card, prevScrollY) {
         ? prevScrollY
         : prev && typeof prev.prevScrollY === 'number'
           ? prev.prevScrollY
-          : window.scrollY,
+          : yAtEntry,
+    prevTop:
+      typeof prevCardTop === 'number'
+        ? prevCardTop
+        : prev && typeof prev.prevTop === 'number'
+          ? prev.prevTop
+          : topAtEntry,
   })
   document.documentElement.style.overflow = 'hidden' // 锁背景滚动
   cardFsSync()
   card.__fsUnitAnim = fsAnimEnter(card)
 }
 
-// 原生全屏确认生效后落状态：onFsChange 进入分支已建 {native} 骨架，这里补记滚动基准。
+// 原生全屏确认生效后补记滚动基准：进入时已在 cardFsToggle 同步写入 state，
+// 这里只兜底旧路径/升级路径创建的状态对象
 function fsMarkNative(card, prevScrollY) {
   const el = cardFsEl()
   if (!el || !el.contains(card)) return // 全屏未生效（请求失败）：不落状态
-  if (!fsState.has(card)) fsState.set(card, { native: true })
   const st = fsState.get(card)
-  if (st.native && typeof st.prevScrollY !== 'number' && typeof prevScrollY === 'number') {
-    st.prevScrollY = prevScrollY
+  if (!st) {
+    fsState.set(card, { native: true, prevScrollY })
+    return
   }
+  if (typeof st.prevScrollY !== 'number' && typeof prevScrollY === 'number') st.prevScrollY = prevScrollY
 }
 
 function cardFsToggle(card) {
@@ -7482,21 +7534,28 @@ function cardFsToggle(card) {
     fsExitCard(card)
     return
   }
+  // 进入前同步记下滚动基准与卡片视口位置：原生全屏会脱离文档流、伪全屏的
+  // fixed 卡片同样会让页面变矮，晚读会被钳位/重排污染。两条路径都在改 DOM 前取
+  const prevY = window.scrollY
+  const prevTop = card.getBoundingClientRect().top
   // 触摸设备统一走伪全屏：不调用系统 Fullscreen API，规避 Android / 内嵌 WebView 在
   // 进入全屏时把屏幕强制旋转为横屏（网页无法可靠锁定方向，只能从源头绕开）。
   // 桌面端无此问题，仍走原生全屏以获得真沉浸体验。
   if (MQ_TOUCH.matches) {
-    fsEnterFake(card)
+    fsEnterFake(card, prevY, prevTop)
   } else {
     const req = card.requestFullscreen || card.webkitRequestFullscreen
-    // 原生全屏期间元素脱离文档流、文档变矮，scrollY 会被钳制；进入前先记滚动基准
-    const prevY = window.scrollY
+    // 同步写进 fsState，不再等 requestFullscreen 的 Promise 或 fullscreenchange 回调——
+    // 两者先后顺序不固定，晚写会丢掉 prevScrollY，退出时回位就靠猜，偶发跳一下
+    fsState.set(card, { native: true, prevScrollY: prevY, prevTop })
     if (req) {
       let p = null
+      let syncFailed = false
       try {
         p = req.call(card)
       } catch {
         p = null
+        syncFailed = true
       } // 个别 WebView 同步抛错：视同不可用
       if (p && p.then) {
         let settled = false
@@ -7506,22 +7565,28 @@ function cardFsToggle(card) {
           cardFsSync()
         }).catch(() => {
           settled = true
-          fsEnterFake(card, prevY)
+          fsEnterFake(card, prevY, prevTop)
         }) // 请求被拒：伪全屏兜底，不让全屏按钮失灵
         // 个别内嵌 WebView 的全屏请求无限挂起（既不成功也不失败）：400ms 内
         // 无任何进展（无全屏元素、未进伪全屏）则回退伪全屏
         setTimeout(() => {
           if (settled || cardFsEl() || card.classList.contains('fs-fake')) return
-          fsEnterFake(card, prevY)
+          fsEnterFake(card, prevY, prevTop)
         }, 400)
       } else {
         setTimeout(() => {
-          fsMarkNative(card, prevY)
-          cardFsSync()
-        }, 200) // 旧 webkit 无返回值，延时探测
+          // 旧 webkit 无返回值：延时探测是否真的进了全屏，没成就兜底伪全屏
+          if (cardFsEl()) {
+            fsMarkNative(card, prevY)
+            cardFsSync()
+          } else if (!card.classList.contains('fs-fake')) {
+            fsEnterFake(card, prevY, prevTop)
+          }
+        }, 200)
       }
+      if (syncFailed) fsEnterFake(card, prevY, prevTop)
     } else {
-      fsEnterFake(card)
+      fsEnterFake(card, prevY, prevTop)
     }
   }
   // 进入后聚焦棋盘或木鱼击打区：方向键或空格敲击无需先点一下
@@ -7556,20 +7621,23 @@ function fsExitCard(card) {
     document.documentElement.style.overflow = st.prevScroller || ''
     fsState.delete(card)
     cardFsSync()
-    // 恢复进入前的滚动位置并校验卡片停靠位（overflow:hidden 期间浏览器已把位置清零）
-    fsRestoreScroll(card, st.prevScrollY)
+    // 按「进入前卡片在视口里的位置」还原（而不是只回滚 scrollY）：
+    // 全屏期间上方内容高度可能变化（懒加载/图片/字体/数据），只回滚 scrollY 会让卡片
+    // 落在另一个视口高度上；以卡片自身为锚能保证它回到原处
+    fsRestoreScroll(card, st.prevScrollY, st.prevTop)
   }
   const unit = fsUnitOf(card)
   if (!fsAnimAllowed() || !unit) {
     finishFakeExit()
     return
   }
-  // 内容先缩退（卡片本体保持不透明满屏，背后页面全程被挡住），
-  // 退完再一次性拆类还原——替代上一版「卡片半透明淡出」露背景的闪法
+  // 内容轻微缩退后直接拆类还原：不把 opacity 退到 0。
+  // 退到 0 会让全屏卡片露出自己的不透明底色（var(--bg)），在拆类前一帧形成
+  // 一整屏空白底色——WAAPI 结束回调落到下一帧时就是一次可见的闪烁
   const leave = unit.animate(
     [
       { transform: 'none', opacity: 1 },
-      { transform: 'scale(0.97)', opacity: 0 },
+      { transform: 'scale(0.985)', opacity: 0.92 },
     ],
     { duration: FS_ANIM_MS.leave, easing: 'cubic-bezier(0.4, 0, 1, 1)' },
   )
@@ -7612,9 +7680,16 @@ function fsDockTop() {
   return bottom + 12
 }
 
-function fsRestoreScroll(card, prevScrollY, verifyOnly) {
-  if (!verifyOnly && typeof prevScrollY === 'number' && prevScrollY >= 0) {
-    window.scrollTo({ top: prevScrollY, behavior: 'instant' })
+function fsRestoreScroll(card, prevScrollY, prevTop, verifyOnly) {
+  if (!verifyOnly) {
+    // 优先按卡片进入前的视口位置还原（抗全屏期间上方内容高度变化）；
+    // 拿不到 prevTop 时退回进入前的 scrollY
+    if (typeof prevTop === 'number') {
+      const docTop = card.getBoundingClientRect().top + window.scrollY
+      window.scrollTo({ top: Math.max(0, docTop - prevTop), behavior: 'instant' })
+    } else if (typeof prevScrollY === 'number' && prevScrollY >= 0) {
+      window.scrollTo({ top: prevScrollY, behavior: 'instant' })
+    }
   }
   // 只在「卡片确实不可见」时补正，两种情况：
   //   · 被 sticky 顶栏 / 分类导航压住（top 跑到停靠线上方）
@@ -7658,7 +7733,7 @@ function onFsChange() {
         card.classList.remove('fs-fake')
         document.documentElement.classList.remove('fs-fake-on')
         document.documentElement.style.overflow = fake ? fake.prevScroller || '' : ''
-        fsState.set(card, { native: true, prevScrollY: fake && fake.prevScrollY })
+        fsState.set(card, { native: true, prevScrollY: fake && fake.prevScrollY, prevTop: fake && fake.prevTop })
       } else if (!fsState.has(card)) {
         fsState.set(card, { native: true })
       }
@@ -7672,18 +7747,25 @@ function onFsChange() {
   const restores = []
   fsState.forEach((st, card) => {
     if (st.native) {
-      restores.push({ card, y: st.prevScrollY })
+      restores.push({ card, y: st.prevScrollY, top: st.prevTop })
       fsState.delete(card)
     }
   })
-  restores.forEach(({ card, y }) => {
+  restores.forEach(({ card, y, top }) => {
     if (!card.isConnected) return
+    // 退出当帧先同步回滚一次（避免浏览器先画一帧错误滚动位置），
+    // 下一帧布局落定后再按卡片锚点完整复核（含停靠校验）。
+    // 不再保留 350ms 的延时二次滚动——那次滚动会与浏览器自身的滚动恢复/
+    // 用户滚动打架，造成偶发跳动闪烁
+    if (typeof top === 'number') {
+      const docTop = card.getBoundingClientRect().top + window.scrollY
+      window.scrollTo({ top: Math.max(0, docTop - top), behavior: 'instant' })
+    } else if (typeof y === 'number' && y >= 0) {
+      window.scrollTo({ top: y, behavior: 'instant' })
+    }
     requestAnimationFrame(() => {
-      if (card.isConnected) fsRestoreScroll(card, y)
+      if (card.isConnected && !card.__fsLeaving) fsRestoreScroll(card, y, top)
     })
-    setTimeout(() => {
-      if (card.isConnected) fsRestoreScroll(card, y, true)
-    }, 350)
   })
   cardFsSync()
 }
@@ -7713,6 +7795,112 @@ document.addEventListener('click', (e) => {
 // 数据来自 /v2/hot/aggregate —— 后端已把各平台榜单归一化后混排（见 hot-aggregate.module.ts），
 // 前端只负责渲染与「按平台筛选」：筛选是纯本地过滤，不再打后端。
 const HOME_CACHE_KEY = `cache:${CACHE_VERSION}:hot:aggregate`
+
+const HOME_FETCH_TIMEOUT = 15000
+const HOME_RETRY_DELAY = 700
+
+function isValidHomeData(data) {
+  return !!(data && Array.isArray(data.items) && Array.isArray(data.platforms))
+}
+
+// 读取首页聚合缓存（不因超过 TTL 而删除）：新鲜时直接命中，过期时留给请求失败做兜底
+function readHomeCache() {
+  try {
+    const raw = localStorage.getItem(HOME_CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed.ts !== 'number' || !isValidHomeData(parsed.data)) return null
+    return { data: parsed.data, ts: parsed.ts }
+  } catch {
+    return null
+  }
+}
+
+function parseRetryAfter(value) {
+  if (!value) return 0
+  const sec = Number(value)
+  if (Number.isFinite(sec)) return Math.max(0, sec * 1000)
+  const date = Date.parse(value)
+  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : 0
+}
+
+function aggregateErrorMessage(err) {
+  switch (err && err.type) {
+    case 'rate':
+      return '请求过于频繁（429），请稍后重试'
+    case 'forbidden':
+      return '当前网络访问受限（403），请稍后重试'
+    case 'server':
+      return `服务暂时不可用（${(err && (err.status || err.code)) || '5xx'}），请稍后重试`
+    case 'timeout':
+      return '请求超时，请检查网络后重试'
+    case 'network':
+      return '网络连接失败，请检查网络后重试'
+    case 'format':
+      return '服务返回异常，请稍后重试'
+    case 'payload':
+      return '返回数据异常，请稍后重试'
+    default:
+      return '请求失败，请稍后重试'
+  }
+}
+
+async function fetchAggregateOnce(url, timeoutMs) {
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs)
+  try {
+    const res = await fetch(url, { signal: ctrl.signal })
+    let json = null
+    try {
+      json = await res.json()
+    } catch {}
+    if (!res.ok) {
+      const err = new Error((json && json.message) || `HTTP ${res.status}`)
+      const code = (json && json.code) || res.status
+      err.status = res.status
+      err.code = code
+      err.retryAfter = parseRetryAfter(res.headers.get('Retry-After'))
+      err.type = code === 429 ? 'rate' : code === 403 ? 'forbidden' : res.status >= 500 ? 'server' : 'http'
+      throw err
+    }
+    if (!json || json.code !== 200 || !isValidHomeData(json.data)) {
+      const err = new Error((json && json.message) || 'bad payload')
+      err.code = json && json.code
+      err.type = err.code === 429 ? 'rate' : err.code === 403 ? 'forbidden' : json ? 'payload' : 'format'
+      throw err
+    }
+    return json.data
+  } catch (e) {
+    if (e && e.name === 'AbortError') {
+      const err = new Error('timeout')
+      err.type = 'timeout'
+      throw err
+    }
+    if (e && e.type) throw e
+    const err = new Error((e && e.message) || 'network error')
+    err.type = 'network'
+    throw err
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+// 首页聚合统一请求：15s 超时；网络错误 / 超时 / 429 / 5xx 自动重试一次（429 优先遵循 Retry-After）
+async function fetchHomeAggregate(force = false) {
+  const url = `${API}/v2/hot/aggregate?limit=20&per=3${force ? '&force-update=1' : ''}`
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetchAggregateOnce(url, HOME_FETCH_TIMEOUT)
+    } catch (err) {
+      const retryable =
+        err && (err.type === 'network' || err.type === 'timeout' || err.type === 'rate' || err.type === 'server')
+      if (!retryable || attempt >= 1) throw err
+      const wait =
+        err.type === 'rate' && err.retryAfter ? Math.min(Math.max(err.retryAfter, 600), 3000) : HOME_RETRY_DELAY
+      await new Promise((resolve) => setTimeout(resolve, wait))
+    }
+  }
+}
 
 function buildHome() {
   const wrap = document.createElement('div')
@@ -7844,30 +8032,48 @@ function bindPillArrows(scroller, prev, next) {
 async function loadHome(force = false) {
   const list = $('#homeList')
   if (!list) return
-  // 非强制刷新时先吃本地缓存：切视图来回切不必每次重打接口
-  if (!force) {
-    const cached = cacheGetWithTs(HOME_CACHE_KEY)
-    if (cached) {
-      applyHome(cached.data, cached.ts)
-      return
-    }
+  const cacheHit = readHomeCache()
+  const cacheFresh = !!cacheHit && Date.now() - cacheHit.ts <= CACHE_TTL
+  // SWR：本地有缓存就立刻渲染——哪怕已过期也先展示旧数据，再后台静默刷新。
+  // 之前过期缓存要等网络回来才落笔，首屏只能一直挂骨架；现在先有内容再替换，体感快很多
+  if (cacheHit) {
+    applyHome(cacheHit.data, cacheHit.ts)
+    // 缓存新鲜且不是强制刷新（切视图回来 / 重新进首页）：不必再打接口
+    if (cacheFresh && !force) return
+  } else if (isValidHomeData(homeData)) {
+    // 没有本地缓存但内存里有数据：同样先画出来，避免闪一下骨架
+    applyHome(homeData, homeDataTs)
+  } else {
+    list.innerHTML = `<div class="home-skeleton">${SKELETON_HTML}</div>`
   }
-  list.innerHTML = `<div class="home-skeleton">${SKELETON_HTML}</div>`
   try {
     // limit=20 + per=3：综合榜 6 家各顶 3 席刚好铺满，不必靠回填凑数（回填会让某家前排变多）
-    const res = await fetch(`${API}/v2/hot/aggregate?limit=20&per=3${force ? '&force-update=1' : ''}`)
-    const json = await res.json()
-    const data = json && json.data
-    if (!data || !Array.isArray(data.items)) throw new Error('bad payload')
+    const data = await fetchHomeAggregate(force)
+    // 异步期间可能已切走视图，DOM 不在了就别再落笔（但仍更新缓存与内存）
     cacheSet(HOME_CACHE_KEY, data)
+    if (!$('#homeList')) {
+      homeData = data
+      homeDataTs = Date.now()
+      return
+    }
     applyHome(data, Date.now())
-  } catch {
+  } catch (err) {
     // 异步期间可能已切走视图，DOM 不在了就别再落笔
     if (!$('#homeList')) return
+    // 失败时优先用上一份可用数据兜底：内存里的最新数据 → 本地缓存（即使已超过 30 分钟 TTL）
+    const fallback =
+      (isValidHomeData(homeData) && { data: homeData, ts: homeDataTs || Date.now() }) ||
+      (cacheHit && isValidHomeData(cacheHit.data) && { data: cacheHit.data, ts: cacheHit.ts }) ||
+      null
+    if (fallback) {
+      console.warn('[home] aggregate 请求失败，回退到缓存数据:', err)
+      applyHome(fallback.data, fallback.ts)
+      return
+    }
     list.innerHTML = `<div class="card-unavailable">
       <span class="un-icon">📡</span>
       <span class="un-text">热榜聚合获取失败</span>
-      <span class="un-detail">上游数据源可能被限流，稍后再试</span>
+      <span class="un-detail">${esc(aggregateErrorMessage(err))}</span>
       <button class="retry-btn" type="button">重试</button>
     </div>`
     const retry = list.querySelector('.retry-btn')
@@ -7878,6 +8084,7 @@ async function loadHome(force = false) {
 function applyHome(data, ts) {
   if (!$('#homeList')) return
   homeData = data
+  homeDataTs = ts || Date.now()
   // Hero 芯片上的「更新于」直接取聚合数据的时间：首页没有卡片，
   // epLoadedAt 里没有可用时间戳，走 heroRefreshTime() 只会拿到切过来的旧值
   const heroTimeEl = $('#heroTime')
@@ -8282,6 +8489,8 @@ function renderHomeList() {
 // 宿主用 display:contents，卡片直接成为 .rail 的 flex 子项——若宿主自己也是一个
 // flex 项，卡片 hidden 时 .rail 的 gap 会在它身上多算一次，右栏顶部会多出一条空档
 const RAIL_WEATHER_SLOT_HTML = '<div class="rail-weather-slot" id="railWeather"></div>'
+// 右栏当前已经画好的数据对象：用于 renderRail() 跳过重复 innerHTML 重建
+let railBuiltData = null
 
 // 右栏现在所有页面都显示，但分类页上 homeData 可能是空的——直接深链到 #news 时
 // 从没走过首页那条加载路径。loadHome() 不能复用：它开头就 `if (!$('#homeList')) return`，
@@ -8297,25 +8506,35 @@ async function ensureRailData(force = false) {
   }
   if (railDataPending) return
   if (!force) {
-    const cached = cacheGetWithTs(HOME_CACHE_KEY)
+    const cached = readHomeCache()
     if (cached) {
+      // SWR：先用缓存把右栏画出来（过期也先展示），新鲜的就不必再打接口；
+      // 过期的继续往下走后台刷新，成功后原地替换
       homeData = cached.data
-      renderRail()
-      return
+      homeDataTs = cached.ts
+      if (curView !== 'home' && $('#rail')) renderRail()
+      if (Date.now() - cached.ts <= CACHE_TTL) return
     }
   }
   railDataPending = true
   try {
-    const res = await fetch(`${API}/v2/hot/aggregate?limit=20&per=3${force ? '&force-update=1' : ''}`)
-    const json = await res.json()
-    const data = json && json.data
-    if (!data || !Array.isArray(data.items)) throw new Error('bad payload')
+    const data = await fetchHomeAggregate(force)
     cacheSet(HOME_CACHE_KEY, data)
     homeData = data
+    homeDataTs = Date.now()
     // 期间可能已经切回首页：那边有自己的加载流程在画，别抢着落笔
     if (curView !== 'home' && $('#rail')) renderRail()
-  } catch {
-    // 取不到就维持骨架，不影响正文。右栏不是主内容，不值得为它弹错误态
+  } catch (err) {
+    // 取不到就保留内存旧数据；没有内存数据时再用过期缓存兜底，避免右栏一直骨架
+    if (!isValidHomeData(homeData)) {
+      const cached = readHomeCache()
+      if (cached && isValidHomeData(cached.data)) {
+        homeData = cached.data
+        homeDataTs = cached.ts
+        if (curView !== 'home' && $('#rail')) renderRail()
+      }
+    }
+    console.warn('[rail] aggregate 请求失败:', err)
   } finally {
     railDataPending = false
   }
@@ -8647,6 +8866,20 @@ window.clearKeywordFilter = function () {
 function renderRail() {
   const rail = $('#rail')
   if (!rail || rail.hidden) return
+  // 同一份 homeData 已经画好右栏且骨架还在 DOM 里：不重建 innerHTML。
+  // 切分类页时 renderImpl 每次都会调到这里，重建会让右栏平台图标/热词区重排闪一下，
+  // 还会把天气卡宿主摘掉再插回（连带天气卡重绘）
+  if (
+    railBuiltData === homeData &&
+    (homeData ? !!rail.querySelector('#railGrid') : !!rail.querySelector('.home-skeleton'))
+  ) {
+    if (homeData) {
+      $$('#railGrid .rail-plat').forEach((b) => b.classList.toggle('active', b.dataset.plat === homeFilter))
+    }
+    restoreHeroWeather()
+    return
+  }
+  railBuiltData = homeData
   if (!homeData) {
     rail.innerHTML =
       RAIL_WEATHER_SLOT_HTML +
@@ -8975,6 +9208,12 @@ document.addEventListener('click', (e) => {
   const ind = () => document.getElementById('ptrIndicator')
   const TRIGGER = 64,
     SHOW = 12
+  // 弹窗打开期间（滚动锁生效 / html.modal-open）绝不能接管手势：
+  // 天气弹窗里向下滑动查预报会被误判成「下拉刷新」，触发 refreshAll() 把首页数据整个重刷
+  const overlayOpen = () =>
+    modalScrollLockCount > 0 ||
+    document.documentElement.classList.contains('modal-open') ||
+    !!document.querySelector('.cal-modal-overlay:not([hidden])')
   let startY = 0,
     pulling = false,
     dist = 0,
@@ -9004,15 +9243,15 @@ document.addEventListener('click', (e) => {
   document.addEventListener(
     'touchstart',
     (e) => {
-      if (window.scrollY > 0 || e.touches.length !== 1) {
+      if (window.scrollY > 0 || e.touches.length !== 1 || overlayOpen()) {
         pulling = false
         return
       }
-      // 从游戏卡/输入框/可滚动卡片内容区起手不接管：会跟棋盘滑动、文本选择打架
+      // 从游戏卡/输入框/可滚动卡片/弹窗内容区起手不接管：会跟棋盘滑动、文本选择、弹窗滚动打架
       const t = e.target
       if (
         t.closest(
-          '.g2048, .muyu, .fs-fake, .fanyi-textarea, .input-row, .card-body, .cat-sub, .card-pane, .sidebar, .rail',
+          '.g2048, .muyu, .fs-fake, .fanyi-textarea, .input-row, .card-body, .cat-sub, .card-pane, .sidebar, .rail, .cal-modal-overlay, .cal-modal-card, .dd-pop',
         )
       ) {
         pulling = false
@@ -9029,6 +9268,12 @@ document.addEventListener('click', (e) => {
     'touchmove',
     (e) => {
       if (!pulling || animating) return
+      if (overlayOpen()) {
+        pulling = false
+        dist = 0
+        retract()
+        return
+      }
       dist = e.touches[0].clientY - startY
       if (dist <= 0) {
         dist = 0
@@ -9047,6 +9292,11 @@ document.addEventListener('click', (e) => {
     () => {
       if (!pulling) return
       pulling = false
+      if (overlayOpen()) {
+        dist = 0
+        retract()
+        return
+      }
       if (dist >= TRIGGER) {
         haptic(20)
         retract()
@@ -13375,12 +13625,16 @@ document.addEventListener('visibilitychange', () => {
 
 // 滚动降档：吸顶玻璃层在滚动时背景每帧都在变，是掉帧主因。滚动期间把全局模糊半径
 // 压到 4px（详见 style.css 的 --glass-blur），停稳 160ms 后恢复。
-// 用捕获阶段监听：横向胶囊条、面板内部列表等子滚动容器的 scroll 不会冒泡到 window。
+// ⚠️ 只响应页面文档本身的滚动：弹窗内容区、卡片内部、侧栏抽屉等内部滚动容器
+// 也会冒泡到捕获阶段，若改 :root 的 --glass-blur 会让全页几十个毛玻璃层同时重算，
+// 手机端在弹窗里滑一下，背后页面就会明暗/糊度跳变，表现为明显闪烁。
 let scrollIdleTimer = 0
 let isScrolling = false
 document.addEventListener(
   'scroll',
-  () => {
+  (e) => {
+    const t = e.target
+    if (t !== document && t !== document.documentElement && t !== document.body) return
     if (!isScrolling) {
       isScrolling = true
       document.documentElement.classList.add('is-scrolling')

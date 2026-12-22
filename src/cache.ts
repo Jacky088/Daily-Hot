@@ -56,14 +56,20 @@ export function getDataTs(): number | null {
 export async function cached<T>(
   key: string,
   loader: () => Promise<T>,
-  opts: { ttl?: number; staleTtl?: number; cacheIf?: (data: T) => boolean } = {},
+  opts: {
+    /** TTL 毫秒；也可按缓存内容动态决定（如聚合接口只拿到部分平台时只缓存很短时间） */
+    ttl?: number | ((data: T) => number)
+    staleTtl?: number
+    cacheIf?: (data: T) => boolean
+  } = {},
 ): Promise<T> {
   const { ttl = 5 * 60 * 1000, staleTtl = 2 * 60 * 60 * 1000, cacheIf } = opts
   const hit = store.get(key)
   const now = Date.now()
+  const ttlMs = (data: T) => (typeof ttl === 'function' ? ttl(data) : ttl)
 
   // 缓存新鲜且未要求强制刷新时直接命中
-  if (hit && now - hit.ts < ttl && !isForceUpdate()) {
+  if (hit && now - hit.ts < ttlMs(hit.data as T) && !isForceUpdate()) {
     touch(key, hit)
     trackDataTs(hit.ts)
     return hit.data as T

@@ -711,9 +711,215 @@
           font-size: 19px;
         }
       }
+
+      /* ================= 中式边框：底部操作按钮保留双线框 ================= */
+      .btn-pill.glass {
+        position: relative;
+        border-radius: 2px;
+        border: 1px solid rgba(218, 190, 132, 0.68);
+        box-shadow:
+          0 6px 20px rgba(0, 0, 0, 0.34),
+          inset 0 1px 0 rgba(255, 246, 226, 0.1);
+      }
+      .btn-pill.glass::before {
+        content: '';
+        position: absolute;
+        inset: 4px;
+        border: 1px solid rgba(218, 190, 132, 0.24);
+        border-radius: 1px;
+        pointer-events: none;
+      }
+      .btn-pill.glass::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        --cn-cc: rgba(236, 210, 158, 0.92);
+        background-image:
+          linear-gradient(var(--cn-cc), var(--cn-cc)), linear-gradient(var(--cn-cc), var(--cn-cc)),
+          linear-gradient(var(--cn-cc), var(--cn-cc)), linear-gradient(var(--cn-cc), var(--cn-cc)),
+          linear-gradient(var(--cn-cc), var(--cn-cc)), linear-gradient(var(--cn-cc), var(--cn-cc)),
+          linear-gradient(var(--cn-cc), var(--cn-cc)), linear-gradient(var(--cn-cc), var(--cn-cc));
+        background-repeat: no-repeat;
+        background-size:
+          8px 1px,
+          1px 8px,
+          8px 1px,
+          1px 8px,
+          8px 1px,
+          1px 8px,
+          8px 1px,
+          1px 8px;
+        background-position:
+          left 2px top 2px,
+          left 2px top 2px,
+          right 2px top 2px,
+          right 2px top 2px,
+          left 2px bottom 2px,
+          left 2px bottom 2px,
+          right 2px bottom 2px,
+          right 2px bottom 2px;
+      }
+      .btn-pill.glass:hover {
+        border-color: rgba(214, 132, 98, 0.88);
+        box-shadow:
+          0 6px 22px rgba(0, 0, 0, 0.38),
+          0 0 0 1px rgba(196, 74, 50, 0.18);
+      }
+
+      /* 顶部返回 / 标题 / 页数：去边框、全透明底色，仅保留柔和投影，避免与整页回纹外框冲突 */
+      .btn-back-desktop.glass,
+      .btn-back-mobile.glass,
+      .top-counter.glass,
+      .top-title-pill.glass {
+        background: transparent !important;
+        border-color: transparent !important;
+        box-shadow: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.72));
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+      }
+      .btn-back-desktop.glass::before,
+      .btn-back-desktop.glass::after,
+      .btn-back-mobile.glass::before,
+      .btn-back-mobile.glass::after,
+      .top-counter.glass::before,
+      .top-counter.glass::after,
+      .top-title-pill.glass::before,
+      .top-title-pill.glass::after {
+        content: none !important;
+        display: none !important;
+      }
+      .btn-back-desktop.glass:hover {
+        background: transparent !important;
+        border-color: transparent !important;
+        box-shadow: none !important;
+      }
+
+      /* 3D 卡栈：中式回纹装裱画框（外金线 + 内朱砂线 + 四角回纹） */
+      .deck-card {
+        border-radius: 2px;
+        border: 1px solid rgba(22, 17, 13, 0.8);
+      }
+      .deck-card::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        pointer-events: none;
+        border: 14px solid transparent;
+        border-image: url('/cn-frame.svg') 24 / 14px stretch;
+        opacity: 0.96;
+      }
+      .deck-card[data-pos='0'] {
+        border-color: rgba(232, 204, 152, 0.86);
+        box-shadow:
+          0 0 0 1px rgba(232, 204, 152, 0.35),
+          0 0 18px rgba(196, 74, 50, 0.18),
+          0 10px 28px rgba(0, 0, 0, 0.62);
+      }
+      .deck-card[data-pos='0']::after {
+        border-width: 19px;
+        border-image-width: 19px;
+        opacity: 1;
+      }
+      .deck-card[data-pos='1'] {
+        border-color: rgba(218, 190, 132, 0.44);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+      }
+      .deck-card[data-pos='2'] {
+        border-color: rgba(218, 190, 132, 0.32);
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+      }
+      .deck-card[data-pos='3'] {
+        border-color: rgba(218, 190, 132, 0.22);
+      }
+      @media (hover: hover) {
+        .deck-stage:hover .deck-card[data-pos='0'] {
+          border-color: rgba(238, 204, 144, 0.95);
+          box-shadow:
+            0 0 0 1px rgba(238, 204, 144, 0.45),
+            0 0 22px rgba(196, 74, 50, 0.24),
+            0 12px 32px rgba(0, 0, 0, 0.68);
+        }
+      }
+      .deck-card.extracting {
+        box-shadow:
+          0 0 0 1px rgba(232, 204, 152, 0.4),
+          0 0 34px rgba(196, 74, 50, 0.26),
+          0 24px 48px rgba(0, 0, 0, 0.85) !important;
+      }
+
+      /* 整页回纹外框 */
+      .cn-page-frame {
+        position: fixed;
+        inset: 12px;
+        z-index: 3;
+        pointer-events: none;
+        border: 1px solid rgba(224, 198, 148, 0.46);
+      }
+      .cn-page-frame::before {
+        content: '';
+        position: absolute;
+        inset: 4px;
+        border: 1px solid rgba(224, 198, 148, 0.2);
+      }
+      .cn-corner {
+        position: absolute;
+        width: 34px;
+        height: 34px;
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3 30V3h27' fill='none' stroke='%23e8cf9c' stroke-width='2'/%3E%3Cpath d='M8 25V8h17' fill='none' stroke='%23e8cf9c' stroke-width='1' opacity='.55'/%3E%3Cpath d='M12 20v-7h7' fill='none' stroke='%23e8cf9c' stroke-width='1' opacity='.38'/%3E%3C/svg%3E")
+          center / contain no-repeat;
+      }
+      .cn-corner.tl {
+        top: -2px;
+        left: -2px;
+      }
+      .cn-corner.tr {
+        top: -2px;
+        right: -2px;
+        transform: rotate(90deg);
+      }
+      .cn-corner.br {
+        bottom: -2px;
+        right: -2px;
+        transform: rotate(180deg);
+      }
+      .cn-corner.bl {
+        bottom: -2px;
+        left: -2px;
+        transform: rotate(270deg);
+      }
+
+      @media (max-width: 840px) {
+        .deck-card::after {
+          border-width: 10px;
+          border-image-width: 10px;
+        }
+        .deck-card[data-pos='0']::after {
+          border-width: 14px;
+          border-image-width: 14px;
+        }
+        .cn-page-frame {
+          inset: 8px;
+        }
+        .cn-corner {
+          width: 24px;
+          height: 24px;
+        }
+      }
     </style>
   </head>
   <body>
+    <!-- 整页回纹边框 -->
+    <div class="cn-page-frame" aria-hidden="true">
+      <span class="cn-corner tl"></span>
+      <span class="cn-corner tr"></span>
+      <span class="cn-corner br"></span>
+      <span class="cn-corner bl"></span>
+    </div>
+
     <!-- 状态遮罩 -->
     <div class="state-overlay" id="stateOverlay">正在加载壁纸…</div>
 
@@ -787,7 +993,7 @@
           </div>
         </div>
 
-        <!-- 按钮组：下载 + 4K 原图（与上方图片左对齐） -->
+        <!-- 按钮组：下载 4K 原图（与上方图片左对齐） -->
         <div class="btn-group">
           <button class="btn-pill glass" id="btnDownload" type="button">
             <svg
@@ -804,11 +1010,8 @@
               <polyline points="7 10 12 15 17 10"></polyline>
               <line x1="12" y1="15" x2="12" y2="3"></line>
             </svg>
-            <span>下载</span>
+            <span>下载 4K 原图</span>
           </button>
-          <a class="btn-pill glass" id="btn4k" href="#" target="_blank" rel="noopener noreferrer">
-            <span>查看 4K 原图</span>
-          </a>
         </div>
       </aside>
     </div>
@@ -836,7 +1039,6 @@
         var infoStory = document.getElementById('infoStory')
         var deckStage = document.getElementById('deckStage')
         var btnDownload = document.getElementById('btnDownload')
-        var btn4k = document.getElementById('btn4k')
         var indicatorCapsule = document.getElementById('indicatorCapsule')
         var viewer = document.getElementById('viewer')
 
@@ -870,8 +1072,6 @@
             story = '带诗意探索感的字、字间距、透气感极强。'
           }
           infoStory.textContent = story
-
-          btn4k.href = item.cover_4k || item.cover
         }
 
         // 初始化常驻的 6 张 3D 卡片 DOM

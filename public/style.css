@@ -7105,6 +7105,12 @@ select:focus-visible {
 .card {
   animation: fadeIn var(--dur-base) ease both;
 }
+/* 后续视图重建（切分类 / 下钻定位）不要再重播入场动画：
+   否则每次点侧栏菜单，整页卡片都会从 opacity:0 重新淡入一次，看起来就是页面闪烁。
+   首屏渲染仍保留 fadeIn，重建的卡片从一开始就完整可见 */
+#main.cards-settled .card {
+  animation: none;
+}
 .card.kb-focus {
   border-color: var(--accent);
   box-shadow: var(--accent-glow);
@@ -7839,41 +7845,38 @@ select:focus-visible {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(12, 8, 18, 0.52);
-  backdrop-filter: blur(14px) saturate(150%);
-  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  /* 不再挂全屏 backdrop-filter：它是 Chromium 在动画/图层重建时闪烁的头号来源，
+     且零毛玻璃主题下也无此设计需求。压暗只靠半透明底色完成 */
+  background: rgba(12, 8, 18, 0.55);
+  /* 弹窗内滚动到边界时不把滚动链传给底层页面（移动端滑动弹窗时防止背景跟着滚/闪） */
+  overscroll-behavior: contain;
 }
 .cal-modal-overlay[hidden] {
   display: none !important;
 }
 .cal-modal-overlay:not(.is-closing):not([hidden]) {
-  animation: calOverlayEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  /* 入场动画不保留 forwards：终态与基础态一致，播完即释放动画层，
+     避免弹窗常驻一个带 transform 的合成层拖累移动端内部滚动 */
+  animation: calOverlayEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .cal-modal-overlay.is-closing {
   animation: calOverlayExit 0.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
+/* 遮罩入场/退场只做 opacity：不给 backdrop-filter 做关键帧插值 */
 @keyframes calOverlayEnter {
   from {
     opacity: 0;
-    backdrop-filter: blur(0px);
-    -webkit-backdrop-filter: blur(0px);
   }
   to {
     opacity: 1;
-    backdrop-filter: blur(14px) saturate(150%);
-    -webkit-backdrop-filter: blur(14px) saturate(150%);
   }
 }
 @keyframes calOverlayExit {
   from {
     opacity: 1;
-    backdrop-filter: blur(14px) saturate(150%);
-    -webkit-backdrop-filter: blur(14px) saturate(150%);
   }
   to {
     opacity: 0;
-    backdrop-filter: blur(0px);
-    -webkit-backdrop-filter: blur(0px);
   }
 }
 
@@ -7888,10 +7891,9 @@ select:focus-visible {
   display: flex;
   flex-direction: column;
   transform-origin: center 25%;
-  will-change: transform, opacity;
 }
 .cal-modal-overlay:not(.is-closing):not([hidden]) .cal-modal-card {
-  animation: calCardEnter 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: calCardEnter 0.32s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .cal-modal-overlay.is-closing .cal-modal-card {
   animation: calCardExit 0.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
@@ -9305,11 +9307,13 @@ select:focus-visible {
 
 /* 伪全屏只留游戏本体（与原生 :fullscreen 行为对齐）：
    卡片的 z-index:999 被祖先层叠上下文钳制，压不过 sticky 顶栏（z-80），
-   它们会浮在全屏卡片上——索性直接隐藏。
-   挂在 html.fs-fake-on 上，进/出全屏由 JS 增删该类，自动还原 */
+   它们会浮在全屏卡片上——所以隐藏其可见性。
+   挂在 html.fs-fake-on 上，进/出全屏由 JS 增删该类，自动还原。
+   用 visibility 而不是 display:none：保持页面布局与滚动高度不变，
+   避免进出伪全屏时整页重排、滚动位置被钳位，退出时再回弹造成闪跳 */
 html.fs-fake-on .app-shell .topbar,
 html.fs-fake-on .sidebar {
-  display: none !important;
+  visibility: hidden !important;
 }
 /* 层级修复：.main 的 z-index:1 会把满屏卡片（z-999 落在 .main 层叠上下文内）
    整体钳到 1，压不过顶栏（z-100）/侧栏这些 body 级 UI——全屏期间把 .main
@@ -12934,6 +12938,8 @@ body {
   padding: 40px 20px;
   color: var(--text-dim);
   font-size: 14px;
+  /* 固定占位高度：骨架 → 数据的替换不会把弹窗高度从一小条撑成大面板 */
+  min-height: min(58vh, 460px);
 }
 
 .wx-spinner {
@@ -15834,12 +15840,7 @@ select.tool-input-txt {
   position: absolute;
   inset: -40%;
   border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    rgba(214, 90, 62, 0.2) 0%,
-    rgba(214, 90, 62, 0.08) 40%,
-    rgba(214, 90, 62, 0) 68%
-  );
+  background: radial-gradient(circle, rgba(214, 90, 62, 0.2) 0%, rgba(214, 90, 62, 0.08) 40%, rgba(214, 90, 62, 0) 68%);
 }
 .ttc-sun-wrap::after {
   content: '';
@@ -15913,6 +15914,12 @@ select.tool-input-txt {
   object-position: center bottom;
   pointer-events: none;
   will-change: opacity;
+}
+/* 真迹位图远山：补顶部透明渐隐（原 SVG 自带透明上缘） */
+.ttc-hills-day,
+.ttc-hills-night {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.5) 20%, #000 48%);
+  mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.5) 20%, #000 48%);
 }
 
 /* 云气（软渐变，非卡通云） */
@@ -16999,6 +17006,29 @@ body,
 
 .aura {
   display: none !important;
+}
+
+/* 零毛玻璃兜底：移动端媒体查询另给一批控件/蒙版补了 backdrop-filter，
+   方案 A 开头的大面覆盖没有兜住它们。这里统一按 --sp-backdrop 关掉——
+   否则滚动降档切换 --glass-blur 时，页面上几十个模糊层会同时重算，
+   手机端滑动弹窗/页面就会明显掉帧、闪烁。
+   （A2 单独精修的 hero-chip / hw-sub 不在本列表，保留它们自己的静态模糊） */
+:root[data-theme] .site-search,
+:root[data-theme] .header-right a,
+:root[data-theme] .header-right button,
+:root[data-theme] .card-actions button,
+:root[data-theme] .sb-close,
+:root[data-theme] .sb-toggle,
+:root[data-theme] .hf-pill,
+:root[data-theme] .hf-arrow,
+:root[data-theme] .cat-nav,
+:root[data-theme] .cat-panel,
+:root[data-theme] .cal-modal-close,
+:root[data-theme] .dd-pop,
+:root[data-theme] .hw-edit,
+:root[data-theme] .app-main::before {
+  backdrop-filter: var(--sp-backdrop) !important;
+  -webkit-backdrop-filter: var(--sp-backdrop) !important;
 }
 
 /* 标题走宋体，正文保持无衬线 */
@@ -18400,22 +18430,81 @@ body,
 :root[data-theme='dark'] .hero-frame {
   border-color: rgba(182, 198, 174, 0.16);
 }
-/* 千里江山图 SVG 背景层 */
+/* 千里江山图背景层：宽幅真迹铺满整卡 + 薄纱渐变保文案 + 原版日月叠层 */
 :root[data-theme] .hero-shanshui {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  top: 0;
-  width: 72%;
-  max-width: 600px;
+  inset: 0;
+  width: 100%;
   pointer-events: none;
   user-select: none;
+  overflow: hidden;
   z-index: 1;
 }
 :root[data-theme] .hero-shanshui-svg {
   width: 100%;
   height: 100%;
   display: block;
+}
+:root[data-theme] .hero-shanshui-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: center 62%;
+  pointer-events: none;
+  user-select: none;
+}
+/* 薄纱渐变压在图片之上、日月之下：左侧轻覆宣纸/玄墨，山水仍透出，文案保持清晰 */
+:root[data-theme] .hero-shanshui::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+/* 浅色：真迹满幅透出，左侧薄纱提亮 */
+:root[data-theme='light'] .hero-shanshui-img {
+  opacity: 0.94;
+}
+:root[data-theme='light'] .hero-shanshui::after {
+  background: linear-gradient(
+    90deg,
+    rgba(252, 248, 240, 0.74) 0%,
+    rgba(251, 245, 234, 0.6) 18%,
+    rgba(250, 243, 231, 0.34) 34%,
+    rgba(250, 243, 231, 0.1) 48%,
+    rgba(250, 243, 231, 0) 60%
+  );
+}
+/* 深色：青绿矿彩以 screen 叠入玄墨，像月光下的千里江山 */
+:root[data-theme='dark'] .hero-shanshui-img {
+  opacity: 0.98;
+  mix-blend-mode: screen;
+}
+:root[data-theme='dark'] .hero-shanshui::after {
+  background: linear-gradient(
+    90deg,
+    rgba(22, 20, 18, 0.82) 0%,
+    rgba(23, 21, 18, 0.64) 18%,
+    rgba(24, 21, 18, 0.34) 34%,
+    rgba(24, 22, 19, 0.1) 48%,
+    rgba(24, 22, 19, 0) 60%
+  );
+}
+/* 原版朱砂日轮 / 缃金弦月：独立定位在右侧，大小与裁切基准沿用旧山水层 */
+:root[data-theme] .hero-celestial-svg {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 72%;
+  max-width: 600px;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 2;
 }
 :root[data-theme] .hero-sunset .hero-main {
   position: relative;
@@ -18566,8 +18655,6 @@ body,
   align-items: center;
   justify-content: center;
 }
-
-
 
 /* ---------- 7. 天气卡：暖化天空 + 墨色文字 + 笺纸框 ---------- */
 :root[data-theme] .hero-weather {
@@ -18888,7 +18975,12 @@ body,
 }
 :root[data-theme='dark'] .card:has(.tool-dec-display) .tool-dec-display {
   background:
-    radial-gradient(65% 75% at 50% 42%, rgba(205, 176, 120, 0.09) 0%, rgba(196, 74, 50, 0.05) 48%, rgba(0, 0, 0, 0) 80%),
+    radial-gradient(
+      65% 75% at 50% 42%,
+      rgba(205, 176, 120, 0.09) 0%,
+      rgba(196, 74, 50, 0.05) 48%,
+      rgba(0, 0, 0, 0) 80%
+    ),
     linear-gradient(180deg, rgba(28, 24, 20, 0.6) 0%, rgba(20, 17, 14, 0.72) 100%) !important;
   box-shadow: inset 0 0 0 1px rgba(226, 198, 154, 0.08) !important;
 }
@@ -19534,9 +19626,6 @@ body,
   :root[data-theme] .hero-colophon {
     display: none !important;
   }
-  :root[data-theme] .hero-shanshui {
-    width: 82%;
-  }
 }
 
 @media (max-width: 768px) {
@@ -19564,5 +19653,76 @@ body,
   :root[data-theme] .hero-sunset .hero-chip {
     height: 23px !important;
     font-size: 11px !important;
+  }
+}
+
+/* 窄屏：日月收进右上角小尺寸固定画布，避免压在标题 / 副标题上；
+   用固定高度而非百分比缩放，因为移动端 Hero 高度随内容自适应（约 117px） */
+@media (max-width: 540px) {
+  :root[data-theme] .hero-celestial-svg {
+    top: 0;
+    right: 0;
+    bottom: auto;
+    width: 160px;
+    height: 84px;
+    transform-origin: right top;
+    transform: translate(46px, -8px);
+  }
+}
+
+/* ---------- 14. 旧内核 WebView 兼容（Android Via 等系统 WebView 浏览器） ---------- */
+/* A2 精修给 hero 小徽章 / 天气 pill 保留了 4px/6px 静态 backdrop-filter。
+   在新版 Chromium（手机 Edge 等）无碍，但旧版 Android WebView 里 backdrop-filter
+   叠在持续动画的天气卡/背景上时，弹窗内一滚动就会整屏重合成的闪烁。
+   设计本身是零毛玻璃，这里统一关掉，彻底消除模糊层 */
+:root[data-theme] .hero-chip,
+:root[data-theme] .hero-sunset .hero-chip,
+:root[data-theme] .hero-weather .hw-sub,
+:root[data-theme] .hero-weather .hw-tip-btn,
+:root[data-theme] .cal-today-box,
+:root[data-theme] .cal-badge,
+:root[data-theme] .g2048-over {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* 旧 WebView 上 position:fixed 的全屏 body::after 纸纹层（z-index:9999）压在弹窗之上，
+   开关弹窗时启停这层固定全屏覆盖物会触发整屏重新合成，表现为点开/关闭弹窗闪一下；
+   伪全屏切换同理。弹窗打开/伪全屏期间收起 */
+html.modal-open body::after,
+html.fs-fake-on body::after {
+  display: none !important;
+}
+
+/* 弹窗内滚动时，背后还在跑的页面动效（天气云/雨/雪/雾、时钟呼吸、卡片按钮自转等）
+   会逼着旧内核每帧重新合成整页；弹窗打开期间挂起 app-shell 内所有动画
+   （暂停而非隐藏，关闭弹窗后从原处继续）。弹窗本身在 .app-shell 之外，不受影响 */
+html.modal-open .app-shell,
+html.modal-open .app-shell *,
+html.modal-open .app-shell *::before,
+html.modal-open .app-shell *::after {
+  animation-play-state: paused !important;
+}
+
+/* 手机/触屏端：
+   ① 纸纹覆盖层常驻关闭——贴图本身极淡，常驻关闭后开关弹窗不再有整屏固定层的启停；
+   ② background-attachment: fixed 在旧 WebView 内部滚动时易触发重绘闪屏，改为 scroll；
+   ③ 弹窗开关动画压缩到 0.01ms（与 prefers-reduced-motion 同一降级手法）：
+      旧内核给整张弹窗卡做 scale/translate 合成 + 底层重排时最容易在出现/消失瞬间闪屏，
+      动画缩到近零后 animationend 仍会触发，清理逻辑与解锁时机不变 */
+@media (max-width: 900px), (pointer: coarse) {
+  :root[data-theme] body::after {
+    display: none !important;
+  }
+  body,
+  [data-theme='dark'] body,
+  [data-theme='light'] body,
+  :root[data-theme] body {
+    background-attachment: scroll !important;
+  }
+  .cal-modal-overlay,
+  .cal-modal-card {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

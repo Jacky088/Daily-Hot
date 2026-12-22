@@ -288,6 +288,16 @@ const PLATFORMS: Platform[] = [
  */
 const PER_SOURCE_TIMEOUT = 12_000
 
+/**
+ * 聚合响应的软截止时间：到点先返回已就绪平台，未完成的按缺席占位（前端标灰）。
+ * 之前等 allSettled 的最坏情况会被单个慢源（抖音冷启动 ~7.6s）或超时源拖满 12s；
+ * 被截断的源仍在后台跑完并写进各自单源缓存，下一次聚合直接命中。
+ */
+const SOFT_DEADLINE_MS = 2500
+/** 软截止截断出的不完整结果只短暂缓存：既避免连续请求反复等慢源，又能很快补全 */
+const PARTIAL_TTL_MS = 15_000
+const FULL_TTL_MS = 3 * 60 * 1000
+
 function withTimeout<T>(task: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('aggregate source timeout')), ms)
@@ -326,7 +336,7 @@ class ServiceHotAggregate {
       const isCommon = isCommonAggregateArgs(limit, per, only)
       const data = isCommon
         ? await cached(`hot:aggregate:default:${limit}:${per}`, () => this.#aggregate(platforms, limit, per), {
-            ttl: 3 * 60 * 1000,
+            ttl: (d) => (d.partial ? PARTIAL_TTL_MS : FULL_TTL_MS),
           })
         : await this.#aggregate(platforms, limit, per)
 
@@ -348,12 +358,49 @@ class ServiceHotAggregate {
   }
 
   /**
+   * 并发拉取各平台，最多等到 SOFT_DEADLINE_MS：
+   * - 全部在软截止前落定：返回完整结果（partial=false）
+   * - 到点仍有源在途：已落定的照常返回，在途的按 rejected 占位（partial=true），
+   *   在途 Promise 继续在后台跑完并落单源缓存，供下一次聚合补全
+   * 单源内部仍由 withTimeout 兜底 12s，不会无限挂起。
+   */
+  async #collectSources(
+    platforms: Platform[],
+  ): Promise<{ settled: PromiseSettledResult<unknown[]>[]; partial: boolean }> {
+    const settled: PromiseSettledResult<unknown[]>[] = platforms.map(() => ({
+      status: 'rejected',
+      reason: new Error('aggregate soft deadline'),
+    }))
+    const allDone = Promise.all(
+      platforms.map((p, i) =>
+        withTimeout(p.load(), PER_SOURCE_TIMEOUT).then(
+          (value) => {
+            settled[i] = { status: 'fulfilled', value }
+          },
+          (reason) => {
+            settled[i] = { status: 'rejected', reason }
+          },
+        ),
+      ),
+    )
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const deadline = new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), SOFT_DEADLINE_MS)
+      ;(timer as unknown as { unref?: () => void }).unref?.()
+    })
+    const finished = await Promise.race([allDone.then(() => true as const), deadline])
+    clearTimeout(timer)
+    if (!finished) return { settled: settled.slice(), partial: true }
+    return { settled, partial: false }
+  }
+
+  /**
    * 并发拉取各平台 → 归一化打分 → 混排取前 limit 条。
-   * allSettled + 单源超时：任一平台挂了（风控/超时）只表现为该平台缺席，不影响整体出榜，
-   * 也不会让最慢的一家把整份响应拖住——被掐掉的上游请求仍在后台跑完并落缓存，下次就有。
+   * 软截止 + 单源超时：任一平台挂了（风控/超时）只表现为该平台缺席，不影响整体出榜，
+   * 也不会让最慢的一家把整份响应拖住——被截断的上游请求仍在后台跑完并落缓存，下次就有。
    */
   async #aggregate(platforms: Platform[], limit: number, per: number) {
-    const settled = await Promise.allSettled(platforms.map((p) => withTimeout(p.load(), PER_SOURCE_TIMEOUT)))
+    const { settled, partial } = await this.#collectSources(platforms)
 
     // candidates：「综合」榜的候选池（各平台头部若干条，混排用）
     // lists：各平台自己的完整榜单（点平台筛选时原样展示，不参与混排）
@@ -495,6 +542,8 @@ class ServiceHotAggregate {
       lists,
       platforms: summary,
       total: picked.length,
+      /** 是否因软截止提前返回（有平台仍在后台加载，前端下次刷新即可补全） */
+      partial,
       updated_at: Date.now(),
     }
   }
