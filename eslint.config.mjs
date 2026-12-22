@@ -6,6 +6,7 @@
 //   - api/**          Vercel 函数产物（esbuild 打包的压缩代码，随源码提交）
 //   - .vercel/**      Vercel CLI 本地构建输出
 //   - .edgeone/**     EdgeOne 构建输出
+//   - .wrangler/**    Wrangler 本地构建/校验输出
 //   - public/emoji/** 本地 SVG 资源，无 JS
 //   - preview/**      本地预览/截图脚本（不入库）
 import eslint from '@eslint/js'
@@ -13,7 +14,9 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['public/dist/**', 'api/**', '.vercel/**', '.edgeone/**', 'public/emoji/**', 'preview/**'] },
+  {
+    ignores: ['public/dist/**', 'api/**', '.vercel/**', '.edgeone/**', '.wrangler/**', 'public/emoji/**', 'preview/**'],
+  },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {
