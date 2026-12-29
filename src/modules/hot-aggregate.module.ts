@@ -1,5 +1,5 @@
 import { Common, renderByEncoding } from '../common.ts'
-import { cached } from '../cache.ts'
+import { cached, getDataTs, runWithDataTs } from '../cache.ts'
 import { serviceWeibo } from './weibo.module.ts'
 import { serviceZhihu } from './zhihu.module.ts'
 import { serviceDouyin } from './douyin.module.ts'
@@ -56,10 +56,14 @@ interface PlatformSummary {
   id: string
   name: string
   icon: string
-  /** 该平台本次贡献的条数 */
+  /** 该平台完整榜单总条数（最多 30；不受 listPer 截断影响，供前端判断是否需要「展开全部」） */
   count: number
-  /** 是否抓取成功 */
+  /** 是否抓取成功且拿到数据 */
   ok: boolean
+  /** 本次状态：ok=正常返回；pending=软截止内仍未就绪（后台继续拉，稍后刷新即可补全）；failed=抓取失败/超时 */
+  status: 'ok' | 'pending' | 'failed'
+  /** 最近一次成功抓取该平台数据的时间（毫秒时间戳）；从未成功为 null */
+  updated_at: number | null
 }
 
 interface RawEntry {
@@ -170,14 +174,24 @@ export function clampInt(raw: string | null, fallback: number, min: number, max:
 }
 
 /**
- * 聚合接口缓存键收敛判定（单测锁定口径）：前端固定用 limit=20&per=3&全源
- * （见 public/app.js 的两处调用），无参 API 默认是 limit=30&per=3&全源。
- * 这两组是 99% 的流量，各占一个缓存键；非常规参数（自定义 limit/per/sources）
- * 实时计算不缓存——之前 limit(1~100) × per(1~20) × 来源组合能组合出几千种键，
- * 会把 500 条的内存缓存池冲掉，挤走微博/知乎等高价值单源缓存。
+ * 聚合接口缓存键（单测锁定口径）：
+ * - 全源首屏：limit=20/30 + per=3 + listPer 为默认值（10）或全量值（30），
+ *   前端固定用 limit=20&per=3&listPer=10（见 public/app.js），无参 API 默认 limit=30&per=3&listPer=10；
+ * - 单平台「展开全部」：sources 只有一个平台且 listPer=30（按需拉取该平台完整榜单）；
+ * - 其余非常规参数（自定义 limit/per、多平台 sources、其他 listPer）实时计算不缓存——
+ *   之前 limit(1~100) × per(1~20) × 来源组合能组合出几千种键，
+ *   会把 500 条的内存缓存池冲掉，挤走微博/知乎等高价值单源缓存。
  */
-export function isCommonAggregateArgs(limit: number, per: number, only: string[]): boolean {
-  return (limit === 20 || limit === 30) && per === DEFAULT_PER_SOURCE && !only.length
+export function aggregateCacheKey(limit: number, per: number, listPer: number, only: string[]): string | null {
+  if (limit !== 20 && limit !== 30) return null
+  if (per !== DEFAULT_PER_SOURCE) return null
+  if (only.length > 1) return null
+  if (!only.length) {
+    if (listPer !== DEFAULT_LIST_PER_SOURCE && listPer !== FULL_LIST_PER_SOURCE) return null
+    return `hot:aggregate:default:${limit}:${per}:${listPer}`
+  }
+  if (listPer !== FULL_LIST_PER_SOURCE) return null
+  return `hot:aggregate:src:${only[0]}:${limit}:${per}:${listPer}`
 }
 
 const PLATFORMS: Platform[] = [
@@ -320,25 +334,43 @@ const DEFAULT_PER_SOURCE = 3
 const POOL_PER_SOURCE = 12
 /** 单平台完整榜单的条数上限（点平台筛选时展示的就是这份） */
 const FULL_LIST_PER_SOURCE = 30
+/**
+ * 单平台完整榜单默认返回条数（lists）。
+ * 实测首屏响应 ~121 KB 里 lists 占 90%（7 平台 × 30 条），而首屏综合榜只消费 items；
+ * 默认截断到 10 条/平台，单平台筛选要全量时由前端按 sources 单独请求 listPer=30（有独立缓存键）。
+ */
+const DEFAULT_LIST_PER_SOURCE = 10
+
+/** 软截止时仍未落定的平台用这个哨兵占位，与真实抓取失败（超时/异常）区分开 */
+const PENDING_SOURCE: unique symbol = Symbol('aggregate-pending-source')
+
+/** 各平台最近一次成功抓取到数据的时间（毫秒时间戳，随 isolate 内存存活，用于缺席时展示「上次成功」） */
+const lastSuccessAt = new Map<string, number>()
 
 class ServiceHotAggregate {
   handle(): RouterMiddleware<'/hot/aggregate'> {
     return async (ctx) => {
       const limit = clampInt(ctx.request.url.searchParams.get('limit'), 30, 1, 100)
       const per = clampInt(ctx.request.url.searchParams.get('per'), DEFAULT_PER_SOURCE, 1, 20)
+      const listPer = clampInt(
+        ctx.request.url.searchParams.get('listPer'),
+        DEFAULT_LIST_PER_SOURCE,
+        1,
+        FULL_LIST_PER_SOURCE,
+      )
       const only = (ctx.request.url.searchParams.get('sources') || '')
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean)
 
       const platforms = only.length ? PLATFORMS.filter((p) => p.id && only.includes(p.id)) : PLATFORMS
-      // 缓存键收敛说明见 isCommonAggregateArgs
-      const isCommon = isCommonAggregateArgs(limit, per, only)
-      const data = isCommon
-        ? await cached(`hot:aggregate:default:${limit}:${per}`, () => this.#aggregate(platforms, limit, per), {
+      // 缓存键规则见 aggregateCacheKey
+      const cacheKey = aggregateCacheKey(limit, per, listPer, only)
+      const data = cacheKey
+        ? await cached(cacheKey, () => this.#aggregate(platforms, limit, per, listPer), {
             ttl: (d) => (d.partial ? PARTIAL_TTL_MS : FULL_TTL_MS),
           })
-        : await this.#aggregate(platforms, limit, per)
+        : await this.#aggregate(platforms, limit, per, listPer)
 
       renderByEncoding(ctx, {
         text: () =>
@@ -360,22 +392,35 @@ class ServiceHotAggregate {
   /**
    * 并发拉取各平台，最多等到 SOFT_DEADLINE_MS：
    * - 全部在软截止前落定：返回完整结果（partial=false）
-   * - 到点仍有源在途：已落定的照常返回，在途的按 rejected 占位（partial=true），
+   * - 到点仍有源在途：已落定的照常返回，在途的用 PENDING_SOURCE 哨兵占位（partial=true），
    *   在途 Promise 继续在后台跑完并落单源缓存，供下一次聚合补全
    * 单源内部仍由 withTimeout 兜底 12s，不会无限挂起。
+   * 单平台请求（sources=xxx，前端「展开全部」按需拉全量）不等软截止，直接等该源落定（上限仍是 12s），
+   * 避免只取一个平台时反而被 2.5s 软截止截成空结果。
+   * 同时为每个成功平台记录它本次所用数据的实际时间（dataTs：命中单源缓存记缓存时刻，回源记当前时刻），
+   * 供 platforms[].updated_at 展示来源新鲜度。
    */
   async #collectSources(
     platforms: Platform[],
-  ): Promise<{ settled: PromiseSettledResult<unknown[]>[]; partial: boolean }> {
+  ): Promise<{ settled: PromiseSettledResult<unknown[]>[]; partial: boolean; dataTs: (number | null)[] }> {
     const settled: PromiseSettledResult<unknown[]>[] = platforms.map(() => ({
       status: 'rejected',
-      reason: new Error('aggregate soft deadline'),
+      reason: PENDING_SOURCE as unknown as Error,
     }))
+    const dataTs: (number | null)[] = platforms.map(() => null)
     const allDone = Promise.all(
       platforms.map((p, i) =>
-        withTimeout(p.load(), PER_SOURCE_TIMEOUT).then(
-          (value) => {
+        withTimeout(
+          runWithDataTs(async () => {
+            const value = await p.load()
+            // getDataTs 必须在 runWithDataTs 上下文内取：它只统计本次单源加载触发的缓存/回源时间
+            return { value, ts: getDataTs() ?? Date.now() }
+          }),
+          PER_SOURCE_TIMEOUT,
+        ).then(
+          ({ value, ts }) => {
             settled[i] = { status: 'fulfilled', value }
+            dataTs[i] = ts
           },
           (reason) => {
             settled[i] = { status: 'rejected', reason }
@@ -383,6 +428,10 @@ class ServiceHotAggregate {
         ),
       ),
     )
+    if (platforms.length <= 1) {
+      await allDone
+      return { settled, partial: false, dataTs }
+    }
     let timer: ReturnType<typeof setTimeout> | undefined
     const deadline = new Promise<false>((resolve) => {
       timer = setTimeout(() => resolve(false), SOFT_DEADLINE_MS)
@@ -390,20 +439,22 @@ class ServiceHotAggregate {
     })
     const finished = await Promise.race([allDone.then(() => true as const), deadline])
     clearTimeout(timer)
-    if (!finished) return { settled: settled.slice(), partial: true }
-    return { settled, partial: false }
+    if (!finished) return { settled: settled.slice(), partial: true, dataTs: dataTs.slice() }
+    return { settled, partial: false, dataTs }
   }
 
   /**
    * 并发拉取各平台 → 归一化打分 → 混排取前 limit 条。
    * 软截止 + 单源超时：任一平台挂了（风控/超时）只表现为该平台缺席，不影响整体出榜，
    * 也不会让最慢的一家把整份响应拖住——被截断的上游请求仍在后台跑完并落缓存，下次就有。
+   * listPer 只截断返回给前端的 lists（各平台完整榜单），内部仍构建到 FULL_LIST_PER_SOURCE
+   * 以便给出真实总数 count 并完成综合榜打分。
    */
-  async #aggregate(platforms: Platform[], limit: number, per: number) {
-    const { settled, partial } = await this.#collectSources(platforms)
+  async #aggregate(platforms: Platform[], limit: number, per: number, listPer: number) {
+    const { settled, partial, dataTs } = await this.#collectSources(platforms)
 
     // candidates：「综合」榜的候选池（各平台头部若干条，混排用）
-    // lists：各平台自己的完整榜单（点平台筛选时原样展示，不参与混排）
+    // lists：各平台自己的完整榜单（点平台筛选时原样展示，不参与混排；按 listPer 截断）
     const candidates: AggregateItem[] = []
     const lists: Record<string, AggregateItem[]> = {}
     const summary: PlatformSummary[] = []
@@ -411,7 +462,18 @@ class ServiceHotAggregate {
     settled.forEach((result, i) => {
       const platform = platforms[i]
       if (result.status !== 'fulfilled') {
-        summary.push({ id: platform.id, name: platform.name, icon: platform.icon, count: 0, ok: false })
+        // 软截止未就绪（pending，后台仍在拉）与真实抓取失败（failed）区分开：
+        // 前端对前者提示「稍后刷新可补全」，对后者提示「暂时不可用」，两者都带上「上次成功」时间
+        const status = result.reason === (PENDING_SOURCE as unknown) ? 'pending' : 'failed'
+        summary.push({
+          id: platform.id,
+          name: platform.name,
+          icon: platform.icon,
+          count: 0,
+          ok: false,
+          status,
+          updated_at: lastSuccessAt.get(platform.id) ?? null,
+        })
         return
       }
 
@@ -495,14 +557,19 @@ class ServiceHotAggregate {
 
       candidates.push(...head)
       // 完整榜单存克隆：综合榜后面要重排 rank / 补角标 / 写热度指数，
-      // 直接引用同一批对象会把这些改动带进平台榜，导致单平台榜单排名被打乱
-      lists[platform.id] = rows.map((it) => ({ ...it }))
+      // 直接引用同一批对象会把这些改动带进平台榜，导致单平台榜单排名被打乱。
+      // listPer 截断只影响下发给前端的 lists；count 仍给完整条数，前端据此决定是否展示「展开全部」
+      lists[platform.id] = rows.slice(0, listPer).map((it) => ({ ...it }))
+      const ok = rows.length > 0
+      if (ok) lastSuccessAt.set(platform.id, dataTs[i] ?? Date.now())
       summary.push({
         id: platform.id,
         name: platform.name,
         icon: platform.icon,
         count: rows.length,
-        ok: rows.length > 0,
+        ok,
+        status: ok ? 'ok' : 'failed',
+        updated_at: lastSuccessAt.get(platform.id) ?? null,
       })
     })
 

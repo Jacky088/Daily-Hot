@@ -22,10 +22,18 @@ const MIME: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.avif': 'image/avif',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.mp4': 'video/mp4',
 }
 
 // 允许走 .br 预压缩副本的扩展名：只有构建产物（/dist 下的 js/css/html）有副本，
@@ -62,8 +70,14 @@ export function staticAssets(): Middleware {
       return
     }
 
-    // API 路由和功能路由交给后续处理
-    if (path.startsWith('/v2') || path === '/health' || path === '/endpoints') {
+    // API 路由和功能路由交给后续处理（/v3 已由 v3Bridge 处理，/skill.md 由 rootRouter 提供）
+    if (
+      path.startsWith('/v2') ||
+      path.startsWith('/v3') ||
+      path === '/skill.md' ||
+      path === '/health' ||
+      path === '/endpoints'
+    ) {
       await next()
       return
     }
@@ -115,6 +129,11 @@ export function staticAssets(): Middleware {
       // 与 nginx gzip_static 等静态压缩实现一致
       const etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`
       ctx.response.headers.set('ETag', etag)
+      // 分级缓存：入口与无 hash 的 JS/CSS 每次回源（发版即时生效），
+      // 不可变图标资源长缓存（SW 侧已做 SWR，这里再给浏览器一年 immutable）
+      ctx.response.headers.set('Cache-Control', cacheControlFor(path))
+      ctx.response.headers.set('X-Content-Type-Options', 'nosniff')
+      ctx.response.headers.set('Content-Type', MIME[ext] || 'application/octet-stream')
       if (ctx.request.headers.get('if-none-match') === etag) {
         ctx.response.status = 304
         ctx.response.body = null
@@ -127,11 +146,6 @@ export function staticAssets(): Middleware {
       } else {
         ctx.response.body = await readFile(filePath)
       }
-      ctx.response.headers.set('Content-Type', MIME[ext] || 'application/octet-stream')
-      // 分级缓存：入口与无 hash 的 JS/CSS 每次回源（发版即时生效），
-      // 不可变图标资源长缓存（SW 侧已做 SWR，这里再给浏览器一年 immutable）
-      ctx.response.headers.set('Cache-Control', cacheControlFor(path))
-      ctx.response.headers.set('X-Content-Type-Options', 'nosniff')
     } catch {
       // 文件不存在，交给后续路由
       await next()

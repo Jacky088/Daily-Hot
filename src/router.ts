@@ -1,5 +1,6 @@
 import { Router } from '@oak/oak/router'
 import { Common } from './common.ts'
+import skillMd from './skill-md.json' with { type: 'json' }
 
 import type { Middleware } from '@oak/oak'
 
@@ -38,6 +39,12 @@ rootRouter.get('/', (ctx) => {
 
 rootRouter.get('/health', (ctx) => {
   ctx.response.body = 'ok'
+})
+
+// AI 接入指南（上游 /skill.md 单文件版本）：内容随上游 skill-md.json 同步
+rootRouter.get('/skill.md', (ctx) => {
+  ctx.response.headers.set('Content-Type', 'text/markdown; charset=utf-8')
+  ctx.response.body = skillMd.content
 })
 
 rootRouter.get('/endpoints', (ctx) => {

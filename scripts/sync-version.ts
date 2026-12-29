@@ -23,7 +23,7 @@ const version = (pkg as { version: string }).version
 // app.js：const CACHE_VERSION = 'v18'; → const CACHE_VERSION = 'v1.16.0';
 if (!swOnly) {
   const appJs = await readFile(APP_JS, 'utf-8')
-  const next = appJs.replace(/const CACHE_VERSION = '[^']*';/, `const CACHE_VERSION = 'v${version}';`)
+  const next = appJs.replace(/const CACHE_VERSION = '[^']*';?/, `const CACHE_VERSION = 'v${version}';`)
   if (next === appJs) throw new Error('CACHE_VERSION 未找到，同步失败')
   await writeFile(APP_JS, next)
   console.log(`app.js CACHE_VERSION → v${version}`)
@@ -32,7 +32,7 @@ if (!swOnly) {
 // sw.js：const CACHE_NAME = 'daily-hot-v52'; → const CACHE_NAME = 'daily-hot-v1.16.0';
 {
   const swJs = await readFile(SW_JS, 'utf-8')
-  const next = swJs.replace(/const CACHE_NAME = '[^']*';/, `const CACHE_NAME = 'daily-hot-v${version}';`)
+  const next = swJs.replace(/const CACHE_NAME = '[^']*';?/, `const CACHE_NAME = 'daily-hot-v${version}';`)
   if (next === swJs) throw new Error('CACHE_NAME 未找到，同步失败')
   await writeFile(SW_JS, next)
   console.log(`sw.js CACHE_NAME → daily-hot-v${version}`)

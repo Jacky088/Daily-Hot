@@ -2,7 +2,7 @@
 
 > 一站看完天下事 · 一个页面看遍全网热点
 
-[![Version](https://img.shields.io/badge/version-1.15.0-blue) ](./package.json)
+[![Version](https://img.shields.io/badge/version-2.1.0-blue) ](./package.json)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare%20Workers-F38020?logo=cloudflare&logoColor=white) ](https://workers.cloudflare.com/)
 [![EdgeOne Pages](https://img.shields.io/badge/EdgeOne%20Pages-0052FF?style=flat) ](https://edgeone.ai/pages)
 [![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white) ](https://docker.com/)
@@ -12,7 +12,7 @@
 [![Deploy with Vercel](https://vercel.com/button) ](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FJacky088%2FDaily-Hot&project-name=daily-hot&repository-name=daily-hot)
 [![Deploy with EdgeOne Pages](https://cdnstatic.tencentcs.com/edgeone/pages/deploy.svg) ](https://edgeone.ai/pages/deploy?repository-url=https%3A%2F%2Fgithub.com%2FJacky088%2FDaily-Hot)
 
-聚合 70+ 个热门数据源，一个页面看遍全网热点。涵盖新闻资讯、科技资讯、影视娱乐、实用工具、生活信息、趣味内容和学习工具，部署即用，支持 Cloudflare Workers、Vercel、Docker 与 EdgeOne Makers 等多种部署方式。
+聚合 70+ 个热门数据源，一个页面看遍全网热点。涵盖新闻资讯、科技资讯、影视娱乐、实用工具、生活信息、趣味内容和学习工具，部署即用，支持 Cloudflare Workers、Vercel、Docker 与 EdgeOne Makers 等多种部署方式。2.0.0 起接口全面升级至上游 60s API v3 契约（`/v3`，共 87 个接口），旧版 `/v2` 双轨兼容保留；2.1.0 新增分类页卡片收藏、来源健康度与聚合载荷瘦身（`listPer` + 按需展开全部）。
 
 ## 界面预览
 
@@ -51,6 +51,9 @@
 - **首屏稳定性** —— 聚合请求带超时重试、失败回退旧缓存与细分错误提示（限流 / 超时 / 网络 / 服务异常）
 - **综合热度指数与无官方热度平滑测算** —— 各平台热度口径互不相通（有的以「次」计、有的给等级值、有的如哔哩哔哩无官方热力值）。系统采用**多阶平滑指数估算与平台内排名归一化打分**，彻底消除无热度平台的断层与同值问题，榜单排序单调自洽；原始热度保留为悬停提示，可追溯
 - **平台筛选** —— 「综合 / 单平台」切换为纯前端过滤，不额外请求；筛选后名次按当前所见顺序重编，不会跳号
+- **来源健康度** —— 每个平台带 `status`（`ok` 就绪 / `pending` 本次未就绪 / `failed` 暂时不可用）与 `updated_at`（该来源最近一次成功更新的时间），首页筛选胶囊悬停、单平台筛选信息行与右侧九宫格均会显示「更新于 X / 本次未就绪 / 暂时不可用」
+- **聚合载荷瘦身** —— `/v3/hot/aggregate` 新增 `listPer`（每个平台完整榜单 `lists` 返回条数，1–30，默认 10），首屏响应约 120 KB → 50 KB；`platforms[].count` 仍为平台全量条数，单平台筛选末尾显示「展开全部 N 条」，点击后按需请求 `listPer=30` 全量并回写缓存
+- **卡片收藏** —— 分类页每张卡片（含分组卡）右上角 ☆ 可收藏，侧边栏底部「我的收藏」集中展示，存于 `localStorage`（`dh:favs:v1`），支持 `#fav` 直达
 - **热搜平台九宫格** —— 右侧信息栏展示本次参与出榜的来源与数量，与筛选行双向联动
 - **⚡ 全网飙升速报** —— 实时捕捉各平台热度急速飙升的焦点事件与动态排名
 - **☁️ 全网热词云** —— 提取全网热搜高频关键词，支持一键点击联动过滤榜单
@@ -70,6 +73,14 @@
 | 🌤️ 生活信息 | 实时天气与预报、汇率、油价、金价、万年历、农历信息、摸鱼日历                                                                |
 | 🎯 趣味内容 | 段子、冷笑话、一言、节日文案、答案之书、2048 小游戏、电子木鱼、每日壁纸、JS 题目、梗百科                                    |
 | 📚 学习工具 | 多引擎翻译（支持 110+ 种语言下拉选择）、每日一句英语                                                                        |
+
+### 🧩 双轨 API（`/v3` 推荐 + `/v2` 兼容）
+
+- **87 个 v3 接口** —— 上游 50 个（新闻、热榜、天气、日历、翻译等）+ 本地独有 37 个（热榜聚合、影视、音乐、万年历、工具类等），全部收录进 `/v3/openapi.json` 与 `/v3/docs`
+- **统一的 v3 契约** —— 直接返回业务数据、`{ error: { code, message, details } }` 错误体、`limit` / `forceUpdate` 参数、`format` / `Accept` 格式协商（json / text / markdown，60s 与二维码另支持图片）、camelCase 字段
+- **开箱即用的文档** —— `/v3` 接口索引、`/v3/docs` 在线调试面板（Scalar）、`/v3/openapi.json`、`/skill.md` AI 接入指南
+- **v2 平滑过渡** —— `/v2/*` 保持原 `{ code, message, data }` 包装体，响应头附带 `Deprecation` / `Sunset` / `Link` 提示，计划 2027-07-01 停用；前端面板自 2.0.0 起已全部切到 `/v3`
+- **安全与稳定性加固** —— 边缘缓存按格式协商结果分键（避免 JSON / Markdown 串味）、`/v3` 顶层数组与错误体正确缓存、405/404 统一返回 v3 错误体、`/v3/docs` 仅单独放行 CDN 脚本、豆瓣海报经同源 `/img` 代理透传防盗链
 
 ### 🎨 体验设计
 
@@ -115,7 +126,7 @@ npx wrangler deploy
 
 [![Deploy with Vercel](https://vercel.com/button) ](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FJacky088%2FDaily-Hot&project-name=daily-hot&repository-name=daily-hot)
 
-已内置 `vercel.json` 与 `vercel-api.ts`：入口经 esbuild 预打包为自包含的 `api/[[...path]].ts` 随源码提交（规避 Vercel 对 `.ts` 后缀导入的运行时兼容问题，部署时构建命令会按最新源码重新生成），静态资源由 Vercel CDN 直接托管 `public/` 目录，`/v2/*`、`/img`、`/health`、`/endpoints` 四类接口重写到 Node.js Serverless Function，业务逻辑与 Workers / Docker 共用同一份 Oak 应用。点击上方按钮一键导入并部署，构建配置自动读取 `vercel.json`，保持默认即可，之后每次 `git push` 自动重新部署。
+已内置 `vercel.json` 与 `vercel-api.ts`：入口经 esbuild 预打包为自包含的 `api/[[...path]].ts` 随源码提交（规避 Vercel 对 `.ts` 后缀导入的运行时兼容问题，部署时构建命令会按最新源码重新生成），静态资源由 Vercel CDN 直接托管 `public/` 目录，`/v3/*`、`/v2/*`、`/img`、`/health`、`/endpoints`、`/skill.md` 等接口重写到 Node.js Serverless Function，业务逻辑与 Workers / Docker 共用同一份 Oak 应用。点击上方按钮一键导入并部署，构建配置自动读取 `vercel.json`，保持默认即可，之后每次 `git push` 自动重新部署。
 
 环境变量（见 ⚙️ 配置）在 Vercel 项目「Settings → Environment Variables」中配置，均为可选。
 
@@ -249,10 +260,40 @@ npx wrangler deploy
 
 **技术栈：**
 
-- **后端**：TypeScript + [Oak](https://oakserver.github.io/oak/) 框架
+- **后端**：TypeScript + [Oak](https://oakserver.github.io/oak/) 框架（`/v2` 与本地独有接口）；`/v3` 由上游 [60s API](https://github.com/vikiboss/60s) 的 Hono v5 + zod-openapi 子应用桥接提供
 - **前端**：纯 HTML/CSS/JS，无框架依赖
 - **数据源**：聚合各大平台公开热榜与开源社区数据，涵盖社交、问答、短视频、新闻资讯、技术社区、影视音乐、游戏与实用工具等 70+ 个来源
 - **部署**：Cloudflare Workers / Vercel / Docker / EdgeOne Pages / Node.js / Deno / Bun
+
+## 🧩 API 版本
+
+项目同时提供两套接口，双轨并行：
+
+| 版本  | 状态                          | 说明                                                                                                                                                                                                                                                 |
+| ----- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/v3` | **推荐（前端面板已使用）**    | 跟随上游 60s API v3 契约：直接返回业务数据、`{ error: { code, message } }` 错误体、`format`/`Accept` 格式协商（json/text/markdown，部分接口支持图片）、camelCase 字段。覆盖上游全部 50 个接口 + 本地独有接口（热榜聚合、影视、音乐、日历、工具等）。 |
+| `/v2` | 已停止维护（2027-07-01 停用） | 兼容保留的旧版接口，响应保持 `{ code, message, data }` 包装体，响应头附带 `Deprecation` / `Sunset` / `Link` 提示；前端面板自 2.0.0 起已全部切到 `/v3`。                                                                                              |
+
+```bash
+# 接口清单与版本信息
+curl "http://localhost:4399/v3"
+
+# OpenAPI 文档 / 调试面板 / AI 接入指南
+curl "http://localhost:4399/v3/openapi.json"
+# 浏览器打开 http://localhost:4399/v3/docs
+curl "http://localhost:4399/skill.md"
+
+# 示例：默认 JSON / 纯文本 / Markdown / 图片
+curl "http://localhost:4399/v3/60s"
+curl "http://localhost:4399/v3/60s?format=text"
+curl -H "Accept: text/markdown" "http://localhost:4399/v3/weibo"
+curl "http://localhost:4399/v3/60s?format=image" --output 60s.png
+```
+
+> `/v3` 的上游接口实现位于 `src/v3/**`（与上游目录保持一致，可直接同步）；
+> 本地独有接口通过 `src/router-v3-local.ts` 复用 `/v2` 模块处理器，并由
+> `src/middlewares/v3-local-contract.ts` 转换为 v3 契约。迁移细节见 [docs/v3-upgrade-checklist.md](docs/v3-upgrade-checklist.md)，
+> 上游 v2 → v3 的接口增减对比见 [docs/v3-endpoint-diff.md](docs/v3-endpoint-diff.md)。
 
 ## 📋 项目结构
 
@@ -274,17 +315,24 @@ npx wrangler deploy
 │   ├── emoji/               # emoji SVG 图标（由 scripts/fetch-emoji.mjs 生成）
 │   └── logos/               # 数据源品牌图标
 ├── docs/
-│   └── screenshots/         # README 界面截图
+│   ├── screenshots/         # README 界面截图
+│   ├── v3-upgrade-checklist.md # v3 升级清单（阶段明细与发布前检查）
+│   └── v3-endpoint-diff.md  # 上游 v2→v3 接口增减对比
 ├── src/
 │   ├── app.ts               # Oak 应用入口 + 中间件注册
 │   ├── config.ts            # 环境变量配置
 │   ├── common.ts            # 通用工具函数
-│   ├── router.ts            # 路由集中注册
+│   ├── router.ts            # 路由集中注册（/v2 与本地接口）
+│   ├── router-v3-local.ts   # /v3 本地独有接口路由
+│   ├── v3-local-meta.ts     # /v3 本地接口元数据（OpenAPI 合并用）
+│   ├── v3-local-openapi.ts  # /v3 本地接口 OpenAPI 文档合并
 │   ├── cache.ts             # 缓存工具
+│   ├── edge-cache.ts        # 边缘缓存（按 format 协商结果分键）
 │   ├── force-update-guard.ts # 强制刷新限流
 │   ├── platform-ip.ts       # 访客 IP 定位（天气）
 │   ├── types/               # 无类型声明的第三方依赖补丁（whois-raw 等）
-│   ├── middlewares/         # 中间件（CORS/错误处理/静态资源等）
+│   ├── middlewares/         # 中间件（CORS/错误处理/静态资源/v3 桥接与契约/v2 弃用提示等）
+│   ├── v3/                  # 上游 60s API v3 子应用（Hono + zod-openapi，路由/服务/校验/协商/文档）
 │   └── modules/             # 各数据源模块，一个文件对应一类榜单
 │       ├── hot-aggregate.module.ts # 全网热榜聚合（首页数据源）
 │       ├── weibo.module.ts / zhihu.module.ts / ...
@@ -292,7 +340,7 @@ npx wrangler deploy
 │       ├── duanzi/          # 随机段子
 │       ├── hitokoto/        # 一言
 │       └── ...
-├── test/                    # 单元测试（打分归一化 / 估算算法 / 缓存防抖 / 安全韧性）
+├── test/                    # 单元测试 + HTTP 冒烟（打分归一化 / 估算算法 / 缓存防抖 / 安全韧性 / v3 契约）
 ├── api/
 │   └── [[...path]].ts       # Vercel 函数产物（vercel-api.ts 经 esbuild 打包，随源码提交）
 ├── cf-worker.ts             # Cloudflare Workers 入口
@@ -313,7 +361,7 @@ npx wrangler deploy
 
 本项目的数据聚合能力建立在以下开源项目之上：
 
-- **[vikiboss/60s](https://github.com/vikiboss/60s)** — 提供 40+ 个 API 接口
+- **[vikiboss/60s](https://github.com/vikiboss/60s)** — 提供 50+ 个 API 接口（本项目已跟随升级至 v3.0.1 契约）
 - **[vikiboss/60s-static-host](https://github.com/vikiboss/60s-static-host)** — 每日新闻数据源
 - **[Twemoji](https://github.com/jdecked/twemoji)** — 前端 emoji 图标（CC-BY 4.0），图标资源见 `public/emoji/`
 

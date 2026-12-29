@@ -6,24 +6,32 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { clampInt, isCommonAggregateArgs, estimatePlatformHot } from '../src/modules/hot-aggregate.module.ts'
+import { aggregateCacheKey, clampInt, estimatePlatformHot } from '../src/modules/hot-aggregate.module.ts'
 
-describe('isCommonAggregateArgs（聚合接口缓存键收敛）', () => {
-  it('前端固定参数（limit=20&per=3&全源）命中缓存键', () => {
-    assert.equal(isCommonAggregateArgs(20, 3, []), true)
+describe('aggregateCacheKey（聚合接口缓存键收敛）', () => {
+  it('前端首屏固定参数（limit=20&per=3&listPer=10&全源）命中缓存键', () => {
+    assert.equal(aggregateCacheKey(20, 3, 10, []), 'hot:aggregate:default:20:3:10')
   })
-  it('无参 API 默认参数（limit=30&per=3&全源）命中缓存键', () => {
-    assert.equal(isCommonAggregateArgs(30, 3, []), true)
+  it('无参 API 默认参数（limit=30&per=3&listPer=10&全源）命中缓存键', () => {
+    assert.equal(aggregateCacheKey(30, 3, 10, []), 'hot:aggregate:default:30:3:10')
   })
-  it('指定来源（sources）不缓存，避免键爆炸', () => {
-    assert.equal(isCommonAggregateArgs(30, 3, ['weibo']), false)
-    assert.equal(isCommonAggregateArgs(20, 3, ['weibo', 'zhihu']), false)
+  it('全源显式拉全量（listPer=30）也单独成键', () => {
+    assert.equal(aggregateCacheKey(20, 3, 30, []), 'hot:aggregate:default:20:3:30')
+  })
+  it('单平台「展开全部」按需拉全量（sources 单个 + listPer=30）命中独立缓存键', () => {
+    assert.equal(aggregateCacheKey(20, 3, 30, ['weibo']), 'hot:aggregate:src:weibo:20:3:30')
+    assert.equal(aggregateCacheKey(30, 3, 30, ['zhihu']), 'hot:aggregate:src:zhihu:30:3:30')
+  })
+  it('单平台非全量、多平台 sources 与其他 listPer 不缓存，避免键爆炸', () => {
+    assert.equal(aggregateCacheKey(20, 3, 10, ['weibo']), null)
+    assert.equal(aggregateCacheKey(20, 3, 30, ['weibo', 'zhihu']), null)
+    assert.equal(aggregateCacheKey(20, 3, 15, []), null)
   })
   it('非常规 limit / per 不缓存', () => {
-    assert.equal(isCommonAggregateArgs(25, 3, []), false)
-    assert.equal(isCommonAggregateArgs(50, 3, []), false)
-    assert.equal(isCommonAggregateArgs(30, 4, []), false)
-    assert.equal(isCommonAggregateArgs(30, 1, []), false)
+    assert.equal(aggregateCacheKey(25, 3, 10, []), null)
+    assert.equal(aggregateCacheKey(50, 3, 10, []), null)
+    assert.equal(aggregateCacheKey(30, 4, 10, []), null)
+    assert.equal(aggregateCacheKey(30, 1, 10, []), null)
   })
 })
 

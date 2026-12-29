@@ -4,7 +4,7 @@
 // 否则用户浏览器会一直沿用上一版的 JS/CSS
 // 注意：构建产物走 /dist/app.[hash].js（见 scripts/build-frontend.mjs），
 // hash 变化即新 URL，SW 里对 /dist/* 用 Cache-First + 后台更新即可，不会锁死旧代码。
-const CACHE_NAME = 'daily-hot-v1.15.19'
+const CACHE_NAME = 'daily-hot-v2.1.0'
 const STATIC_ASSETS = [
   '/style.css',
   '/app.js',
@@ -49,7 +49,7 @@ self.addEventListener('fetch', (e) => {
 
   // API 请求：Network-Only，直接放行不拦截。
   // 热榜数据离线重放没有意义，缓存只会让恢复网络后仍看到陈旧数据，且无淘汰策略会无限增长。
-  if (url.pathname.startsWith('/v2/')) return
+  if (url.pathname.startsWith('/v2/') || url.pathname.startsWith('/v3/')) return
 
   // 跨域资源（如必应壁纸图）：直接放行，不写缓存（opaque 响应无法 put，且无缓存价值）
   if (url.origin !== location.origin) return

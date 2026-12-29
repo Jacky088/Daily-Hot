@@ -75,12 +75,31 @@ export function forceUpdateKey(path: string, ip: string): string {
  */
 const forceStorage = new AsyncLocalStorage<boolean>()
 
+const BOOLEAN_TRUTHY = new Set(['true', '1', 'yes', 'on', 'y', 't'])
+const BOOLEAN_FALSY = new Set(['false', '0', 'no', 'off', 'n', 'f', ''])
+
+/**
+ * 按 v3 契约（z.stringbool 语义）解析布尔查询参数。
+ * 返回 null 表示取值非法，由调用方决定是报 400 还是按 false 处理。
+ */
+export function parseBooleanParam(raw: string): boolean | null {
+  const value = raw.trim().toLowerCase()
+  if (BOOLEAN_TRUTHY.has(value)) return true
+  if (BOOLEAN_FALSY.has(value)) return false
+  return null
+}
+
 /**
  * 解析本次请求的 force-update 意图，并执行最小间隔防护。
- * 带 ?force-update=1（任意值）且未触发 60 秒限流时返回 true。
+ * /v2 带 ?force-update=1（任意值）即生效；/v3 使用 forceUpdate（布尔语义，非法值视为 false）。
  */
 export function resolveForceUpdate(request: RequestLike): boolean {
-  if (!request.url.searchParams.has('force-update')) return false
+  const params = request.url.searchParams
+  // /v2 沿用 force-update（任意值即生效）；/v3 本地适配接口兼容上游命名 forceUpdate（布尔语义）
+  const legacy = params.has('force-update')
+  const v3Value = params.get('forceUpdate')
+  const v3 = v3Value !== null && parseBooleanParam(v3Value) === true
+  if (!legacy && !v3) return false
 
   const ip = serviceIP.getClientIP(request.headers, request.ip, { forSecurity: true }) || request.ip || 'unknown'
 

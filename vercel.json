@@ -3,8 +3,11 @@
   "buildCommand": "pnpm run build:frontend && node scripts/build-vercel.mjs",
   "outputDirectory": "public",
   "rewrites": [
+    { "source": "/v3", "destination": "/api/__vh?__path=/v3" },
+    { "source": "/v3/(.*)", "destination": "/api/__vh?__path=/v3/$1" },
     { "source": "/v2/(.*)", "destination": "/api/__vh?__path=/v2/$1" },
     { "source": "/img", "destination": "/api/__vh?__path=/img" },
+    { "source": "/skill.md", "destination": "/api/__vh?__path=/skill.md" },
     { "source": "/health", "destination": "/api/__vh?__path=/health" },
     { "source": "/endpoints", "destination": "/api/__vh?__path=/endpoints" }
   ],

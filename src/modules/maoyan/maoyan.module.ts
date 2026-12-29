@@ -245,7 +245,7 @@ class ServiceMaoyan {
     // 全球票房历史榜 HTML：同上，fetchUpstream 只做传输 + 8s 超时
     const html = await fetchUpstreamText('https://piaofang.maoyan.com/i/globalBox/historyRank', { headers })
     const json = /var props = (\{.*?\});/.exec(html)?.[1] || '{}'
-    const data = JSON.parse(json)?.data || {}
+    const data = parseLooseJson(json)?.data || {}
 
     return {
       uid: /name="csrf"\s+content="([^"]+)"/.exec(html)?.[1] ?? '',
@@ -254,6 +254,20 @@ class ServiceMaoyan {
       tips: (data?.detail?.tips || '') as string,
     }
   }
+}
+
+/**
+ * 解析页面内联的 JS 对象字面量（非严格 JSON）。
+ * 猫眼页面会写出 `"utm_term":undefined` 这类 JS 字面量，直接 JSON.parse 会抛 SyntaxError；
+ * 这里只把字符串外的 undefined / NaN / ±Infinity 值替换为 null，字符串内容保持原样。
+ */
+export function parseLooseJson(raw: string): any {
+  // 交替分支：先整体跳过字符串字面量（原样保留），再替换字符串外作为值出现的非法字面量
+  const fixed = raw.replace(
+    /"(?:[^"\\]|\\.)*"|([:[,]\s*)(?:undefined|NaN|-?Infinity)(?=\s*[,}\]])/g,
+    (m, prefix: string) => (prefix ? `${prefix}null` : m),
+  )
+  return JSON.parse(fixed)
 }
 
 export const serviceMaoyan = new ServiceMaoyan()

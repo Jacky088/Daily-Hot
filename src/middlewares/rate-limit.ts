@@ -51,7 +51,7 @@ export function rateLimit(): Middleware {
   return async (ctx, next) => {
     // 非 API 与非代理请求直接放行，不消耗令牌（/img 为服务端代理，需一并限流防带宽滥用）
     const path = ctx.request.url.pathname
-    if (!path.startsWith('/v2') && path !== '/img') {
+    if (!path.startsWith('/v2') && !path.startsWith('/v3') && path !== '/img') {
       await next()
       return
     }
@@ -92,6 +92,8 @@ export function rateLimit(): Middleware {
     const retryAfterSec = Math.ceil((REFILL_INTERVAL_MS - (now - bucket.lastRefill)) / 1000) || 1
     ctx.response.status = 429
     ctx.response.headers.set('Retry-After', String(retryAfterSec))
-    ctx.response.body = Common.buildJson(null, 429, '请求过于频繁，请稍后再试')
+    ctx.response.body = path.startsWith('/v3')
+      ? { error: { code: 'TOO_MANY_REQUESTS', message: '请求过于频繁，请稍后再试' } }
+      : Common.buildJson(null, 429, '请求过于频繁，请稍后再试')
   }
 }

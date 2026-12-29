@@ -14,8 +14,12 @@ export const config = {
     return env('PORT') ? +env('PORT')! : 4399
   },
   group: '595941841',
+  groupLink: 'https://qm.qq.com/q/RpJXzgfAMG',
   author: '木木',
   github: 'https://github.com/Jacky088/Daily-Hot',
+  skill: '/skill.md',
+  skillsRepo: 'https://github.com/vikiboss/60s-skills',
+  docs: 'https://60s-api.apifox.cn',
   get debug() {
     return !!env('DEBUG')
   },
@@ -37,3 +41,11 @@ export const config = {
 }
 
 export const COMMON_MSG = `获取成功。开源地址 ${config.github}，反馈群 ${config.group}。`
+
+// v2 弃用提示（与上游 v3 保持一致的时间线：2027-07-01 停止服务）
+export const V2_DEPRECATION = {
+  message: 'v2 已停止维护，请迁移至 v3；迁移指南：/skill.md；2027-07-01 后将停止服务。',
+  deadline: '2027-07-01',
+  sunset: 'Thu, 01 Jul 2027 00:00:00 GMT',
+  warning: '299 - "v2 is deprecated and no longer maintained; migrate to /v3; guide: /skill.md; sunset: 2027-07-01"',
+} as const

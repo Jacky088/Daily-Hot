@@ -8,7 +8,9 @@ import type { RouterMiddleware } from '@oak/oak'
 class ServiceHash {
   handle(): RouterMiddleware<'/hash'> {
     return async (ctx) => {
-      const content = await Common.getParam('content', ctx.request, true)
+      // v3 参数名为 text；旧参数 content 继续兼容（query 与 JSON body 均支持）
+      const content =
+        (await Common.getParam('content', ctx.request, true)) || (await Common.getParam('text', ctx.request, true))
 
       if (!content) {
         return Common.requireArguments('content', ctx.response)

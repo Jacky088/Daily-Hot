@@ -102,6 +102,40 @@ describe('缓存键归一化', () => {
     assert.equal(isForceUpdateRequest(normalUrl), false)
     assert.equal(normalizeCacheKey(forceUrl.toString()), normalizeCacheKey(normalUrl.toString()))
   })
+
+  it('/v3 缓存键写入规范化 format：显式参数与 Accept 协商结果一致，不同格式不共用键', () => {
+    const base = 'https://60s.example/v3/weibo'
+    const jsonKey = normalizeCacheKey(base)
+    assert.equal(jsonKey, 'https://60s.example/v3/weibo?format=json')
+    // Accept 协商为 markdown/text 时落入不同键，避免 markdown 响应污染 JSON 缓存
+    assert.equal(normalizeCacheKey(base, 'text/markdown'), 'https://60s.example/v3/weibo?format=markdown')
+    assert.equal(normalizeCacheKey(base, 'text/plain'), 'https://60s.example/v3/weibo?format=text')
+    assert.equal(normalizeCacheKey(base, '*/*'), jsonKey)
+    assert.equal(normalizeCacheKey(base, 'application/json'), jsonKey)
+    assert.equal(normalizeCacheKey(`${base}?format=md`), 'https://60s.example/v3/weibo?format=markdown')
+    // 显式 format 优先于 Accept，且别名归一化后与规范值同键
+    assert.equal(
+      normalizeCacheKey(`${base}?format=text`, 'application/json'),
+      'https://60s.example/v3/weibo?format=text',
+    )
+    assert.equal(normalizeCacheKey(`${base}?format=txt`), normalizeCacheKey(`${base}?format=text`))
+    // 非法 format / 无法满足的 Accept 不进入边缘缓存（回源由上游返回 400/406）
+    assert.equal(normalizeCacheKey(`${base}?format=xml`), null)
+    assert.equal(normalizeCacheKey(base, 'image/png'), null)
+    // limit 保留在键里，与 format 一起排序
+    assert.equal(
+      normalizeCacheKey(`${base}?limit=20&utm_source=x`, 'text/markdown'),
+      'https://60s.example/v3/weibo?format=markdown&limit=20',
+    )
+    // v3 聚合仍只允许常见 limit/per 形态
+    assert.equal(
+      normalizeCacheKey('https://60s.example/v3/hot/aggregate?limit=20&per=3', 'text/markdown'),
+      'https://60s.example/v3/hot/aggregate?format=markdown&limit=20&per=3',
+    )
+    assert.equal(normalizeCacheKey('https://60s.example/v3/hot/aggregate?limit=20&per=5'), null)
+    // v2 键不受影响（不追加 format）
+    assert.equal(normalizeCacheKey('https://60s.example/v2/weibo', 'text/markdown'), 'https://60s.example/v2/weibo')
+  })
 })
 
 describe('新鲜度与 Cache-Control', () => {
@@ -173,5 +207,44 @@ describe('响应体校验与 partial 识别', () => {
     assert.equal(inspectCacheablePayload('/v2/weibo', 'text/plain', enc('微博热搜\n1. 测试')).valid, true)
     // 无 code 字段的普通 JSON 对象仍允许缓存
     assert.equal(inspectCacheablePayload('/v2/weibo', 'application/json', enc('{"items":[1]}')).valid, true)
+  })
+
+  it('v3 顶层数组可缓存，错误体不可缓存，聚合 partial 仍能识别', () => {
+    const arr = enc(JSON.stringify([{ title: '热搜', url: 'https://example.com' }]))
+    assert.deepEqual(inspectCacheablePayload('/v3/weibo', 'application/json; charset=utf-8', arr), {
+      valid: true,
+      partial: false,
+    })
+    // 本地 v3 榜单同样返回顶层数组
+    assert.deepEqual(inspectCacheablePayload('/v3/hupu', 'application/json', arr), { valid: true, partial: false })
+    // v3 错误体（即便状态码异常为 200）不能写入缓存
+    assert.equal(
+      inspectCacheablePayload('/v3/weibo', 'application/json', enc(JSON.stringify({ error: { code: 'X' } }))).valid,
+      false,
+    )
+    assert.equal(inspectCacheablePayload('/v3/weibo', 'application/json', enc('null')).valid, false)
+    assert.equal(inspectCacheablePayload('/v3/weibo', 'application/json', enc('"str"')).valid, false)
+    // v3 聚合对象：partial 位于顶层
+    assert.deepEqual(
+      inspectCacheablePayload(
+        '/v3/hot/aggregate',
+        'application/json',
+        enc(JSON.stringify({ items: [], partial: true })),
+      ),
+      { valid: true, partial: true },
+    )
+    assert.deepEqual(
+      inspectCacheablePayload(
+        '/v3/hot/aggregate',
+        'application/json',
+        enc(JSON.stringify({ items: [], partial: false })),
+      ),
+      { valid: true, partial: false },
+    )
+    // 非聚合 v3 接口即使带 partial 也不缩短新鲜期
+    assert.deepEqual(
+      inspectCacheablePayload('/v3/weibo', 'application/json', enc(JSON.stringify({ items: [], partial: true }))),
+      { valid: true, partial: false },
+    )
   })
 })

@@ -254,7 +254,8 @@ export default {
     }
 
     if (isCacheableMethod(request.method) && isCacheablePath(url.pathname)) {
-      const key = normalizeCacheKey(request.url)
+      // Accept 参与 /v3 内容协商，必须一并交给键归一化，避免 markdown/JSON 共用同一份缓存
+      const key = normalizeCacheKey(request.url, request.headers.get('accept'))
       const cache = getEdgeCache()
       if (key && cache) {
         if (isForceUpdateRequest(url)) {

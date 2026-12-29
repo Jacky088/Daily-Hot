@@ -1,9 +1,9 @@
 {
   "name": "daily-hot",
   "type": "module",
-  "version": "1.15.0",
+  "version": "2.1.0",
   "author": "木木",
-  "updateTime": "2026/09/18 12:14:12",
+  "updateTime": "2026/12/29 12:25:03",
   "packageManager": "pnpm@10.29.2",
   "pnpm": {
     "overrides": {
@@ -28,6 +28,7 @@
     "trailingComma": "all"
   },
   "dependencies": {
+    "@hono/zod-openapi": "^1.7.2",
     "@oak/oak": "npm:@jsr/oak__oak@^17.2.0",
     "bcryptjs": "^3.0.3",
     "cheerio": "^1.2.0",
@@ -35,9 +36,11 @@
     "dayjs": "^1.11.21",
     "filesize": "^11.0.17",
     "fontkit": "^2.0.4",
+    "hono": "^5.0.6",
     "tyme4ts": "^1.5.2",
     "whois-raw": "^0.1.10",
-    "yaqrcode": "^0.2.1"
+    "yaqrcode": "^0.2.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

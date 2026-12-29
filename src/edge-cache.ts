@@ -16,6 +16,8 @@
  * HIT/STALE，并在返回给客户端时重写对外 Cache-Control。
  */
 
+import { selectMediaType } from './v3/lib/negotiate.ts'
+
 /** 常规响应新鲜期：120s 内直接命中 */
 export const FRESH_TTL_MS = 120_000
 /** 聚合 partial 结果新鲜期：避免缺平台的旧结果被钉住两分钟 */
@@ -33,6 +35,12 @@ export const EDGE_CACHE_HEADER = 'X-Edge-Cache'
 export const EDGE_STORED_AT_HEADER = 'X-Edge-Stored-At'
 export const EDGE_PARTIAL_HEADER = 'X-Edge-Partial'
 export const AGGREGATE_PATH = '/v2/hot/aggregate'
+export const AGGREGATE_PATH_V3 = '/v3/hot/aggregate'
+
+/** 判断是否为聚合接口路径（v2 与 v3 各有一个入口） */
+export function isAggregatePath(pathname: string): boolean {
+  return pathname === AGGREGATE_PATH || pathname === AGGREGATE_PATH_V3
+}
 
 /**
  * 可缓存接口白名单：聚合 + 公开热榜/榜单接口。
@@ -77,6 +85,46 @@ export const CACHEABLE_PATHS: ReadonlySet<string> = new Set([
   '/v2/apple-music',
   '/v2/qq-music',
   '/v2/ncm-rank/list',
+  // --- /v3：上游 v3 与本地适配接口的热榜/榜单（与 /v2 白名单一一对应） ---
+  AGGREGATE_PATH_V3,
+  '/v3/weibo',
+  '/v3/zhihu',
+  '/v3/douyin',
+  '/v3/toutiao',
+  '/v3/bili',
+  '/v3/baidu/hot',
+  '/v3/baidu/tv',
+  '/v3/baidu/movie',
+  '/v3/tieba',
+  '/v3/quark',
+  '/v3/dongchedi',
+  '/v3/hacker-news/new',
+  '/v3/hacker-news/top',
+  '/v3/hacker-news/best',
+  '/v3/it-news',
+  '/v3/it-rank/day',
+  '/v3/it-rank/week',
+  '/v3/it-rank/month',
+  '/v3/douban/movie',
+  '/v3/douban/tv',
+  '/v3/douban/tv-global',
+  '/v3/douban/show',
+  '/v3/douban/show-global',
+  '/v3/hupu',
+  '/v3/ifeng',
+  '/v3/juejin',
+  '/v3/51cto',
+  '/v3/36kr',
+  '/v3/nodeseek',
+  '/v3/v2ex',
+  '/v3/lowendtalk',
+  '/v3/sspai',
+  '/v3/huxiu',
+  '/v3/kuan',
+  '/v3/github-trending',
+  '/v3/apple-music',
+  '/v3/qq-music',
+  '/v3/ncm-rank/list',
 ])
 
 /** 明确不参与共享缓存的个性化/非幂等接口（用于单测与文档约束） */
@@ -85,6 +133,8 @@ export const PERSONALIZED_PATHS: ReadonlySet<string> = new Set([
   '/v2/ip',
   '/v2/weather/realtime',
   '/v2/weather/forecast',
+  '/v3/weather/local',
+  '/v3/ip',
 ])
 
 const TRACKING_PARAMS = new Set(['fbclid', 'gclid', 'msclkid', 'yclid', 'mc_eid', '_hsenc', '_hsmi', '_'])
@@ -107,7 +157,7 @@ export function isCacheableMethod(method: string): boolean {
 }
 
 export function isForceUpdateRequest(url: URL): boolean {
-  return url.searchParams.has('force-update')
+  return url.searchParams.has('force-update') || url.searchParams.has('forceUpdate')
 }
 
 /**
@@ -118,13 +168,16 @@ export function isForceUpdateRequest(url: URL): boolean {
  * - 其它热榜接口只允许 encoding；出现未知参数时直接放弃边缘缓存，避免语义丢失
  */
 function isAllowedQuery(pathname: string, params: URLSearchParams): boolean {
+  const isV3 = pathname.startsWith('/v3/')
   for (const key of params.keys()) {
     const k = key.toLowerCase()
     if (isTrackingParam(k) || k === 'force-update' || k === 'encoding') continue
-    if (pathname === AGGREGATE_PATH && (k === 'limit' || k === 'per')) continue
+    // /v3：format（响应格式）与 limit（条数）影响响应体，需保留在缓存键里；forceUpdate 只做绕过标记
+    if (isV3 && (k === 'format' || k === 'limit' || k === 'forceupdate')) continue
+    if (isAggregatePath(pathname) && (k === 'limit' || k === 'per')) continue
     return false
   }
-  if (pathname === AGGREGATE_PATH) {
+  if (isAggregatePath(pathname)) {
     if (params.has('sources')) return false
     const rawLimit = params.get('limit')
     const rawPer = params.get('per')
@@ -136,12 +189,40 @@ function isAllowedQuery(pathname: string, params: URLSearchParams): boolean {
   return true
 }
 
+/** v3 format 参数别名（与上游 negotiateResponse / 本地 v3 契约保持一致） */
+const V3_FORMAT_ALIASES: Record<string, 'json' | 'text' | 'markdown'> = {
+  json: 'json',
+  text: 'text',
+  txt: 'text',
+  markdown: 'markdown',
+  md: 'markdown',
+}
+
+const V3_AVAILABLE_MEDIA_TYPES = ['application/json', 'text/plain', 'text/markdown']
+
+/**
+ * 解析 /v3 请求最终协商出的响应格式：format 参数优先，其次 Accept 头，默认 json。
+ * 返回 null 表示 format 非法或 Accept 无法满足（上游会返回 400/406），这类请求不进入边缘缓存。
+ */
+function resolveV3Format(url: URL, acceptHeader: string | null | undefined): 'json' | 'text' | 'markdown' | null {
+  const raw = url.searchParams.get('format')?.trim().toLowerCase()
+  if (raw) return V3_FORMAT_ALIASES[raw] ?? null
+
+  const mediaType = selectMediaType(acceptHeader || undefined, V3_AVAILABLE_MEDIA_TYPES)
+  if (!mediaType) return null
+  if (mediaType === 'text/plain') return 'text'
+  if (mediaType === 'text/markdown') return 'markdown'
+  return 'json'
+}
+
 /**
  * 生成规范化的 Cache API 键（绝对 URL）。
  * 返回 null 表示该请求不适合边缘缓存（非白名单路径 / 非常见参数形态 / 非法 URL）。
- * 不接收 Request.headers，因此请求 Origin 不会进入键。
+ * 不接收 Request.headers 整体，仅接收 Accept 用于确定 /v3 的内容协商结果：
+ * 请求 Origin 不会进入键；/v3 会把最终格式写成规范化的 format 参数，避免
+ * 「同一 URL 不同 Accept 拿到同一份缓存」的串味/投毒（Cache API 不按 Vary 分桶）。
  */
-export function normalizeCacheKey(rawUrl: string): string | null {
+export function normalizeCacheKey(rawUrl: string, acceptHeader?: string | null): string | null {
   let url: URL
   try {
     url = new URL(rawUrl)
@@ -151,10 +232,21 @@ export function normalizeCacheKey(rawUrl: string): string | null {
   if (!isCacheablePath(url.pathname)) return null
   if (!isAllowedQuery(url.pathname, url.searchParams)) return null
 
+  const isV3 = url.pathname.startsWith('/v3/')
+  let v3Format: 'json' | 'text' | 'markdown' | null = null
+  if (isV3) {
+    v3Format = resolveV3Format(url, acceptHeader)
+    if (!v3Format) return null
+  }
+
   const entries = [...url.searchParams.entries()].filter(([key]) => {
     const k = key.toLowerCase()
-    return !isTrackingParam(k) && k !== 'force-update'
+    if (isTrackingParam(k) || k === 'force-update' || k === 'forceupdate') return false
+    // /v3 的 format 统一在下面按协商结果重写为规范值（json/text/markdown）
+    if (isV3 && k === 'format') return false
+    return true
   })
+  if (isV3 && v3Format) entries.push(['format', v3Format])
   entries.sort((a, b) => {
     if (a[0] !== b[0]) return a[0] < b[0] ? -1 : 1
     if (a[1] === b[1]) return 0
@@ -168,7 +260,7 @@ export function normalizeCacheKey(rawUrl: string): string | null {
 }
 
 export function freshWindowMs(pathname: string, partial: boolean): number {
-  return pathname === AGGREGATE_PATH && partial ? PARTIAL_FRESH_TTL_MS : FRESH_TTL_MS
+  return isAggregatePath(pathname) && partial ? PARTIAL_FRESH_TTL_MS : FRESH_TTL_MS
 }
 
 export type EdgeFreshness = 'hit' | 'stale' | 'expired'
@@ -184,7 +276,7 @@ export function evaluateFreshness(storedAtMs: number, nowMs: number, freshMs: nu
 
 /** 写给客户端与二级边缘的 Cache-Control（按完整/partial 区分新鲜期） */
 export function clientCacheControl(pathname: string, partial: boolean): string {
-  if (pathname === AGGREGATE_PATH && partial) {
+  if (isAggregatePath(pathname) && partial) {
     const maxAge = PARTIAL_FRESH_TTL_MS / 1000
     return `public, max-age=${maxAge}, s-maxage=${maxAge}, stale-while-revalidate=${PARTIAL_STALE_WINDOW_SECONDS - maxAge}`
   }
@@ -216,11 +308,25 @@ export function inspectCacheablePayload(pathname: string, contentType: string, b
   const text = new TextDecoder().decode(body)
   if (isJson) {
     try {
-      const json = JSON.parse(text) as { code?: unknown; data?: { partial?: unknown } } | null
+      const json = JSON.parse(text) as {
+        code?: unknown
+        data?: { partial?: unknown }
+        error?: unknown
+        partial?: unknown
+      } | null
+      // v3 裸数据契约：热榜接口成功时顶层就是数组（如 /v3/weibo → [...]），
+      // 错误体是 { error: {...} }；聚合结果直接带 partial
+      if (pathname.startsWith('/v3/')) {
+        if (Array.isArray(json)) return { valid: true, partial: false }
+        if (!json || typeof json !== 'object') return { valid: false, partial: false }
+        if ('error' in json && json.error) return { valid: false, partial: false }
+        const partial = isAggregatePath(pathname) && json.partial === true
+        return { valid: true, partial }
+      }
       if (!json || typeof json !== 'object' || Array.isArray(json)) return { valid: false, partial: false }
       if (typeof json.code === 'number' && json.code !== 200) return { valid: false, partial: false }
       const partial =
-        pathname === AGGREGATE_PATH &&
+        isAggregatePath(pathname) &&
         !!json.data &&
         typeof json.data === 'object' &&
         (json.data as { partial?: unknown }).partial === true

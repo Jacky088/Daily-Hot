@@ -61,6 +61,20 @@ describe('基础路由', () => {
     const response = await request('/')
     assert.equal(response.status, 200)
   })
+
+  it('静态资源 .webp 返回 image/webp（不再退化成 application/octet-stream）', async () => {
+    const response = await request('/weather-terrain.webp')
+    assert.equal(response.status, 200)
+    assert.match(response.headers.get('content-type') || '', /^image\/webp/)
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
+    // 条件请求 304 仍应保留缓存与安全头
+    const etag = response.headers.get('etag')
+    assert.ok(etag)
+    const notModified = await request('/weather-terrain.webp', { headers: { 'if-none-match': etag } })
+    assert.equal(notModified.status, 304)
+    assert.equal(notModified.headers.get('cache-control'), 'no-cache')
+    assert.equal(notModified.headers.get('x-content-type-options'), 'nosniff')
+  })
 })
 
 describe('中间件链', () => {

@@ -1023,7 +1023,7 @@
 
     <script>
       ;(function () {
-        var API = '/v2/bing/history?n=7'
+        var API = '/v3/bing/history?n=7'
         var list = []
         var activeIndex = 0
         var isAnimating = false
@@ -1048,7 +1048,7 @@
 
         function getCover(item) {
           if (!item) return ''
-          return isPortrait() && item.cover_portrait ? item.cover_portrait : item.cover
+          return isPortrait() && item.coverPortrait ? item.coverPortrait : item.cover
         }
 
         // 渲染文本与按钮链接
@@ -1062,8 +1062,8 @@
           infoCopyright.textContent = item.copyright || ''
 
           var story = ''
-          if (item.main_text) {
-            story = item.main_text
+          if (item.mainText) {
+            story = item.mainText
           } else if (item.headline && item.headline !== item.title) {
             story = item.headline
           } else if (item.description && item.description !== item.title) {
@@ -1286,7 +1286,7 @@
         btnDownload.addEventListener('click', function () {
           var item = list[activeIndex]
           if (!item) return
-          var downloadUrl = item.cover_4k || item.cover
+          var downloadUrl = item.cover4k || item.cover
           var filename = 'bing_' + (item.date || 'wallpaper') + '.jpg'
 
           var origHtml = btnDownload.innerHTML
@@ -1335,7 +1335,7 @@
             return r.json()
           })
           .then(function (j) {
-            list = (j && j.data) || []
+            list = Array.isArray(j) ? j : (j && j.data) || []
             if (!list.length) {
               stateOverlay.textContent = '暂无可用壁纸数据'
               return

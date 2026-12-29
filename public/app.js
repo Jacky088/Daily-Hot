@@ -16,7 +16,7 @@ const CACHE_TTL = 30 * 60 * 1000
 // 否则用户在 TTL 内会继续看到上一版缓存下来的渲染结果
 // v18：天气定位链路修复（服务端改为按出口公网 IP 定位）。旧的 hero-weather 缓存里
 // 存着「定位失败 → 默认城市」的结果，且要等 30 分钟 TTL 才过期，递增版本号让它立即失效
-const CACHE_VERSION = 'v1.15.0'
+const CACHE_VERSION = 'v2.1.0'
 
 // 清理已下线功能的残留键（如编辑布局的收藏/隐藏偏好），避免永久占空间
 try {
@@ -1078,7 +1078,7 @@ function buildHero() {
 }
 
 // ============ 天气卡（右栏顶部 · 按访客 IP 自动定位） ============
-// 数据来自 /v2/weather/local：服务端按 IP 定位城市（含海外城市）后返回「实时天气 + 今日区间」。
+// 数据来自 /v3/weather/local：服务端按 IP 定位城市（含海外城市）后返回「实时天气 + 今日区间」。
 // 服务端主源为 UAPI、腾讯天气兜底，两者字段结构一致，前端无需区分（source.provider 会说明实际生效的一方）。
 // 走 cacheGet/cacheSet 的 30 分钟 TTL——天气变化慢，切分类重渲染也不必重复请求；
 // 请求失败静默隐藏，绝不因天气影响首屏其它内容
@@ -1968,17 +1968,19 @@ async function loadHeroWeather(opts = {}) {
     if (city) qs.push(`query=${encodeURIComponent(city)}`)
     // force-update：让服务端 cached() 跳过定位/出口 IP 的 TTL 缓存，重新走一遍完整定位
     if (force) qs.push('force-update')
-    const r = await fetch(`${API}/v2/weather/local${qs.length ? `?${qs.join('&')}` : ''}`)
-    const j = await r.json()
-    if (j && j.code === 200 && j.data && j.data.weather) {
-      heroWeather = j.data
+    const r = await fetch(`${API}/v3/weather/local${qs.length ? `?${qs.join('&')}` : ''}`)
+    const j = await r.json().catch(() => null)
+    if (r.ok && j && j.weather) {
+      // 本地 /v3/weather/local 返回 camelCase 字段，hero 渲染沿用旧字段名
+      const data = legacyKeys(j)
+      heroWeather = data
       heroWeatherKey = key
-      cacheSet(key, j.data)
+      cacheSet(key, data)
       paintHeroWeather()
     } else {
       heroWeatherRetryAt = Date.now() + 5 * 60 * 1000
       // 手动输入的城市查不到：就地报错让用户改，别默默停在旧城市上
-      if (city) showHeroWeatherError(j && j.data && j.data.error, city)
+      if (city) showHeroWeatherError((j && j.error && j.error.message) || (j && j.message), city)
       else if (!heroWeather) hideHeroWeather()
     }
   } catch {
@@ -2123,14 +2125,14 @@ const TMDB_TV_NETWORKS = ['', 'Netflix', 'Disney+', 'HBO Max', 'Prime Video', 'H
 const EPS = [
   // 新闻
   // span:2 锚点卡片，桌面端跨两列（移动端单列回退，见 style.css 媒体查询）
-  { cat: 'news', id: '60s', name: '60秒读懂世界', icon: '⏰', path: '/v2/60s', type: 'news', auto: 1, span: 2 },
-  { cat: 'news', id: 'history', name: '历史上的今天', icon: '📜', path: '/v2/today-in-history', type: 'hist', auto: 1 },
+  { cat: 'news', id: '60s', name: '60秒读懂世界', icon: '⏰', path: '/v3/60s', type: 'news', auto: 1, span: 2 },
+  { cat: 'news', id: 'history', name: '历史上的今天', icon: '📜', path: '/v3/history', type: 'hist', auto: 1 },
   {
     cat: 'news',
     id: 'weibo',
     name: '微博热搜',
     icon: '🔥',
-    path: '/v2/weibo',
+    path: '/v3/weibo',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: 'hot_value', l: 'link' },
@@ -2140,7 +2142,7 @@ const EPS = [
     id: 'zhihu',
     name: '知乎热榜',
     icon: '💡',
-    path: '/v2/zhihu',
+    path: '/v3/zhihu',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: 'hot_value_desc', l: 'link', d: 'detail', p: 'cover', ps: 1 },
@@ -2150,7 +2152,7 @@ const EPS = [
     id: 'bili',
     name: 'B站热门',
     icon: '📺',
-    path: '/v2/bili',
+    path: '/v3/bili',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: 'hot_value', l: 'link' },
@@ -2160,7 +2162,7 @@ const EPS = [
     id: 'douyin',
     name: '抖音热点',
     icon: '🎵',
-    path: '/v2/douyin',
+    path: '/v3/douyin',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: 'hot_value', l: 'link', p: 'cover', ps: 1 },
@@ -2170,7 +2172,7 @@ const EPS = [
     id: 'toutiao',
     name: '今日头条',
     icon: '📰',
-    path: '/v2/toutiao',
+    path: '/v3/toutiao',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: 'hot_value', l: 'link', p: 'cover', ps: 1 },
@@ -2180,7 +2182,7 @@ const EPS = [
     id: 'aljazeera',
     name: 'Al Jazeera 头条',
     icon: '🌍',
-    path: '/v2/world-news?source=aljazeera',
+    path: '/v3/world-news?source=aljazeera',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: null, l: 'link' },
@@ -2190,7 +2192,7 @@ const EPS = [
     id: 'bbcnews',
     name: 'BBC News 头条',
     icon: '🇬🇧',
-    path: '/v2/world-news?source=bbc',
+    path: '/v3/world-news?source=bbc',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: null, l: 'link' },
@@ -2200,7 +2202,7 @@ const EPS = [
     id: 'cnnnews',
     name: 'CNN News 头条',
     icon: '📡',
-    path: '/v2/world-news?source=cnn',
+    path: '/v3/world-news?source=cnn',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: null, l: 'link' },
@@ -2210,7 +2212,7 @@ const EPS = [
     id: 'bdhot',
     name: '百度热搜',
     icon: '🔍',
-    path: '/v2/baidu/hot',
+    path: '/v3/baidu/hot',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: 'score_desc', l: 'url', d: 'desc', p: 'cover', ps: 1 },
@@ -2221,20 +2223,20 @@ const EPS = [
     id: 'bdtieba',
     name: '百度贴吧热议',
     icon: '💬',
-    path: '/v2/baidu/tieba',
+    path: '/v3/tieba',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: 'score_desc', l: 'link', d: 'abstract', p: 'avatar', ps: 1 },
   },
   // 已隐藏小红书热榜：上游私有接口凭证（2023 年抓包）已被风控拉黑，
   // 持续返回 300013「访问频繁」或空数据，后端 500。恢复需换新数据源。
-  // { cat:'news', id:'rednote', name:'小红书热榜', icon:'📕', path:'/v2/rednote', type:'list', auto:1, f:{t:'title',h:'score',l:'link'} },
+  // { cat:'news', id:'rednote', name:'小红书热榜', icon:'📕', path:'/v3/rednote', type:'list', auto:1, f:{t:'title',h:'score',l:'link'} },
   {
     cat: 'news',
     id: 'quark',
     name: '夸克每日资讯',
     icon: '☁️',
-    path: '/v2/quark',
+    path: '/v3/quark',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: null, l: 'link', d: 'summary', p: 'cover', ps: 1 },
@@ -2244,7 +2246,7 @@ const EPS = [
     id: 'ifeng',
     name: '凤凰热榜',
     icon: '🌀',
-    path: '/v2/ifeng',
+    path: '/v3/ifeng',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: 'hot_value_desc', l: 'link', d: 'source', p: 'cover', ps: 1 },
@@ -2254,7 +2256,7 @@ const EPS = [
     id: 'dongchedi',
     name: '汽车热榜',
     icon: '🚗',
-    path: '/v2/dongchedi',
+    path: '/v3/dongchedi',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: 'score_desc', l: 'url' },
@@ -2265,7 +2267,7 @@ const EPS = [
     id: 'hupu',
     name: '虎扑热榜',
     icon: '🏀',
-    path: '/v2/hupu',
+    path: '/v3/hupu',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: 'hot_value', l: 'link' },
@@ -2277,7 +2279,7 @@ const EPS = [
     id: 'nodeseek',
     name: 'NodeSeek新帖',
     icon: '🌐',
-    path: '/v2/nodeseek',
+    path: '/v3/nodeseek',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: null, l: 'link', d: 'description' },
@@ -2289,7 +2291,7 @@ const EPS = [
     id: 'v2ex',
     name: 'V2EX热帖',
     icon: '💬',
-    path: '/v2/v2ex',
+    path: '/v3/v2ex',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: 'replies', l: 'link', d: 'author' },
@@ -2299,7 +2301,7 @@ const EPS = [
     id: 'let',
     name: 'LowEndTalk',
     icon: '🖥️',
-    path: '/v2/lowendtalk',
+    path: '/v3/lowendtalk',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: null, l: 'link', d: 'description' },
@@ -2309,7 +2311,7 @@ const EPS = [
     id: 'hn',
     name: 'Hacker News',
     icon: '🟧',
-    path: '/v2/hacker-news/top',
+    path: '/v3/hacker-news/top',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: 'score', l: 'link' },
@@ -2320,22 +2322,22 @@ const EPS = [
     id: 'itnews',
     name: 'IT资讯',
     icon: '💻',
-    path: '/v2/it-news',
+    path: '/v3/it-news',
     type: 'list',
     auto: 1,
     f: { t: 'title', h: null, l: 'link', d: 'description' },
   },
-  { cat: 'tech', id: 'kuan', name: '酷安热榜', icon: '📱', path: '/v2/kuan', type: 'kuan', auto: 1 },
-  { cat: 'tech', id: '36kr', name: '36氪热榜', icon: '📰', path: '/v2/36kr', type: '36kr', auto: 1 },
-  { cat: 'tech', id: 'sspai', name: '少数派热榜', icon: '🎨', path: '/v2/sspai', type: 'sspai', auto: 1 },
-  { cat: 'tech', id: 'huxiu', name: '虎嗅热榜', icon: '🐯', path: '/v2/huxiu', type: 'huxiu', auto: 1 },
+  { cat: 'tech', id: 'kuan', name: '酷安热榜', icon: '📱', path: '/v3/kuan', type: 'kuan', auto: 1 },
+  { cat: 'tech', id: '36kr', name: '36氪热榜', icon: '📰', path: '/v3/36kr', type: '36kr', auto: 1 },
+  { cat: 'tech', id: 'sspai', name: '少数派热榜', icon: '🎨', path: '/v3/sspai', type: 'sspai', auto: 1 },
+  { cat: 'tech', id: 'huxiu', name: '虎嗅热榜', icon: '🐯', path: '/v3/huxiu', type: 'huxiu', auto: 1 },
   // 技术社区热榜：四张卡都走通用 list 渲染器，靠 f 做字段映射，无需专用 renderer
   {
     cat: 'tech',
     id: 'juejin',
     name: '掘金热榜',
     icon: '💎',
-    path: '/v2/juejin',
+    path: '/v3/juejin',
     type: 'list',
     auto: 1,
     inputs: [
@@ -2361,7 +2363,7 @@ const EPS = [
     id: 'gh-trending',
     name: 'GitHub 热榜',
     icon: '🐙',
-    path: '/v2/github-trending',
+    path: '/v3/github-trending',
     type: 'list',
     auto: 1,
     inputs: [
@@ -2386,7 +2388,7 @@ const EPS = [
     id: 'cto51',
     name: '51CTO 博客榜',
     icon: '📝',
-    path: '/v2/51cto',
+    path: '/v3/51cto',
     type: 'list',
     auto: 1,
     inputs: [
@@ -2407,7 +2409,7 @@ const EPS = [
     id: 'itrank',
     name: 'IT之家热榜',
     icon: '🏠',
-    path: '/v2/it-news/rank',
+    path: '/v3/it-rank/day',
     type: 'list',
     auto: 1,
     inputs: [
@@ -2433,7 +2435,7 @@ const EPS = [
     id: 'maoyan-showing',
     name: '猫眼在映电影',
     icon: '🎬',
-    path: '/v2/maoyan/showing',
+    path: '/v3/maoyan/showing',
     type: 'maoyan-movie',
     auto: 1,
   },
@@ -2442,17 +2444,17 @@ const EPS = [
     id: 'maoyan-coming',
     name: '猫眼待映电影',
     icon: '🗓️',
-    path: '/v2/maoyan/coming',
+    path: '/v3/maoyan/coming',
     type: 'maoyan-movie',
     auto: 1,
   },
-  { cat: 'ent', id: 'maoyan', name: '猫眼历史票房', icon: '🍿', path: '/v2/maoyan/all/movie', type: 'maoyan', auto: 1 },
+  { cat: 'ent', id: 'maoyan', name: '猫眼历史票房', icon: '🍿', path: '/v3/maoyan/all/movie', type: 'maoyan', auto: 1 },
   {
     cat: 'ent',
     id: 'douban',
     name: '豆瓣电影周榜',
     icon: '🎬',
-    path: '/v2/douban/weekly/movie',
+    path: '/v3/douban/movie',
     type: 'douban',
     auto: 1,
   },
@@ -2461,7 +2463,7 @@ const EPS = [
     id: 'douban-tv-cn',
     name: '豆瓣华语剧集周榜',
     icon: '📺',
-    path: '/v2/douban/weekly/tv_chinese',
+    path: '/v3/douban/tv',
     type: 'douban',
     auto: 1,
   },
@@ -2470,7 +2472,7 @@ const EPS = [
     id: 'douban-tv-global',
     name: '豆瓣全球剧集周榜',
     icon: '🎞️',
-    path: '/v2/douban/weekly/tv_global',
+    path: '/v3/douban/tv-global',
     type: 'douban',
     auto: 1,
   },
@@ -2479,7 +2481,7 @@ const EPS = [
     id: 'douban-show-cn',
     name: '豆瓣华语综艺周榜',
     icon: '🎤',
-    path: '/v2/douban/weekly/show_chinese',
+    path: '/v3/douban/show',
     type: 'douban',
     auto: 1,
   },
@@ -2488,12 +2490,12 @@ const EPS = [
     id: 'douban-show-global',
     name: '豆瓣全球综艺周榜',
     icon: '🎪',
-    path: '/v2/douban/weekly/show_global',
+    path: '/v3/douban/show-global',
     type: 'douban',
     auto: 1,
   },
-  { cat: 'ent', id: 'bdtv', name: '百度电视剧榜', icon: '🎭', path: '/v2/baidu/teleplay', type: 'baidu-show', auto: 1 },
-  { cat: 'ent', id: 'bdmovie', name: '百度电影榜', icon: '🎥', path: '/v2/baidu/movie', type: 'baidu-show', auto: 1 },
+  { cat: 'ent', id: 'bdtv', name: '百度电视剧榜', icon: '🎭', path: '/v3/baidu/tv', type: 'baidu-show', auto: 1 },
+  { cat: 'ent', id: 'bdmovie', name: '百度电影榜', icon: '🎥', path: '/v3/baidu/movie', type: 'baidu-show', auto: 1 },
   // 流媒体榜三张卡：榜单类型固化在路径参数里（不再用卡内 type 下拉），
   // 动漫独立成卡与剧集/电影并列为组卡第一级标签页；均可按播出平台过滤
   {
@@ -2501,7 +2503,7 @@ const EPS = [
     id: 'simkl-tv',
     name: '流媒体热门剧集',
     icon: '📺',
-    path: '/v2/simkl-trending?type=tv',
+    path: '/v3/simkl-trending?type=tv',
     type: 'simkl',
     auto: 1,
     // 只有剧集卡保留平台过滤；电影/动漫不区分平台，不出二级下拉
@@ -2512,7 +2514,7 @@ const EPS = [
     id: 'simkl-movies',
     name: '流媒体热门电影',
     icon: '🍿',
-    path: '/v2/simkl-trending?type=movies',
+    path: '/v3/simkl-trending?type=movies',
     type: 'simkl',
     auto: 1,
   },
@@ -2521,20 +2523,20 @@ const EPS = [
     id: 'simkl-anime',
     name: '流媒体热门动漫',
     icon: '🍥',
-    path: '/v2/simkl-trending?type=anime',
+    path: '/v3/simkl-trending?type=anime',
     type: 'simkl',
     auto: 1,
   },
   // 网易云音乐榜：不再拆成热歌/飙升/ACG/Billboard 四张卡，合并为一张卡 + 下拉选榜单，
-  // 选项由后端 /v2/ncm-rank/list 给出（官方 60+ 个榜单，有多少个就有多少个选项），默认热歌榜
-  { cat: 'ent', id: 'ncm', name: '网易云音乐榜', icon: '🎵', path: '/v2/ncm-rank/3778678', type: 'ncm', auto: 1 },
+  // 选项由后端 /v3/ncm-rank/list 给出（官方 60+ 个榜单，有多少个就有多少个选项），默认热歌榜
+  { cat: 'ent', id: 'ncm', name: '网易云音乐榜', icon: '🎵', path: '/v3/ncm-rank/3778678', type: 'ncm', auto: 1 },
   // Apple Music：官方公开的 Marketing Tools RSS，免密钥、支持地区切换
   {
     cat: 'ent',
     id: 'applemusic',
     name: 'Apple Music 热歌榜',
     icon: '🎧',
-    path: '/v2/apple-music',
+    path: '/v3/apple-music',
     type: 'list',
     auto: 1,
     inputs: [
@@ -2560,7 +2562,7 @@ const EPS = [
     id: 'qqmusic',
     name: 'QQ 音乐热榜',
     icon: '🎼',
-    path: '/v2/qq-music',
+    path: '/v3/qq-music',
     type: 'list',
     auto: 1,
     inputs: [
@@ -2582,20 +2584,20 @@ const EPS = [
     ],
     f: { t: 'title', h: null, l: 'link', d: 'meta', p: 'cover', ps: 1 },
   },
-  { cat: 'ent', id: 'epic', name: 'Epic免费游戏', icon: '🎮', path: '/v2/epic', type: 'epic', auto: 1 },
-  { cat: 'ent', id: 'steam', name: 'Steam免费游戏', icon: '🎮', path: '/v2/steam', type: 'steam', auto: 1 },
+  { cat: 'ent', id: 'epic', name: 'Epic免费游戏', icon: '🎮', path: '/v3/epic', type: 'epic', auto: 1 },
+  { cat: 'ent', id: 'steam', name: 'Steam免费游戏', icon: '🎮', path: '/v3/steam', type: 'steam', auto: 1 },
   {
     cat: 'ent',
     id: 'lyric',
     name: '歌词搜索',
     icon: '🎶',
-    path: '/v2/lyric',
+    path: '/v3/lyric',
     type: 'lyric',
     auto: 0,
     inputs: [{ n: 'query', p: '歌名 歌手，如：稻香 周杰伦' }],
     hint: '精确搜索：使用「歌名 歌手」格式；避免只输入歌词片段',
   },
-  { cat: 'ent', id: 'changya', name: '唱鸭', icon: '🎤', path: '/v2/changya', type: 'changya', auto: 1 },
+  { cat: 'ent', id: 'changya', name: '唱鸭', icon: '🎤', path: '/v3/changya', type: 'changya', auto: 1 },
 
   // 工具
   {
@@ -2603,10 +2605,10 @@ const EPS = [
     id: 'baike',
     name: '百度百科',
     icon: '📖',
-    path: '/v2/baike',
+    path: '/v3/baike',
     type: 'baike',
     auto: 0,
-    inputs: [{ n: 'word', p: '关键词', d: '人工智能' }],
+    inputs: [{ n: 'query', p: '关键词', d: '人工智能' }],
     hint: '查询百度百科词条摘要；输入任意关键词，返回定义、摘要与封面图',
   },
   {
@@ -2614,7 +2616,7 @@ const EPS = [
     id: 'health',
     name: '健康计算器',
     icon: '🧮',
-    path: '/v2/health',
+    path: '/v3/health',
     type: 'health',
     auto: 0,
     inputs: [
@@ -2637,7 +2639,7 @@ const EPS = [
     id: 'qr',
     name: '二维码生成',
     icon: '📱',
-    path: '/v2/qrcode',
+    path: '/v3/qrcode',
     type: 'qr',
     auto: 0,
     inputs: [
@@ -2651,7 +2653,7 @@ const EPS = [
     id: 'hash',
     name: '哈希加密',
     icon: '#️⃣',
-    path: '/v2/hash',
+    path: '/v3/hash',
     type: 'hash',
     auto: 0,
     inputs: [{ n: 'content', p: '文本', d: 'hello' }],
@@ -2662,7 +2664,7 @@ const EPS = [
     id: 'og',
     name: '网页OG信息',
     icon: '🌐',
-    path: '/v2/og',
+    path: '/v3/og',
     type: 'og',
     auto: 0,
     inputs: [{ n: 'url', p: 'URL', d: 'github.com' }],
@@ -2673,7 +2675,7 @@ const EPS = [
     id: 'ip',
     name: 'IP查询',
     icon: '📍',
-    path: '/v2/ip',
+    path: '/v3/ip',
     type: 'ip',
     auto: 1,
     inputs: [{ n: 'ip', p: '输入 IP，留空查本机', d: '' }],
@@ -2684,7 +2686,7 @@ const EPS = [
     id: 'whois',
     name: 'WHOIS查询',
     icon: '🔗',
-    path: '/v2/whois',
+    path: '/v3/whois',
     type: 'whois',
     auto: 0,
     inputs: [{ n: 'domain', p: '域名', d: 'baidu.com' }],
@@ -2695,7 +2697,7 @@ const EPS = [
     id: 'pwd',
     name: '密码生成',
     icon: '🔐',
-    path: '/v2/password',
+    path: '/v3/password',
     type: 'pwd',
     auto: 0,
     inputs: [{ n: 'length', p: '长度', d: '16' }],
@@ -2706,7 +2708,7 @@ const EPS = [
     id: 'pwdchk',
     name: '密码强度检测',
     icon: '💪',
-    path: '/v2/password/check',
+    path: '/v3/password/check',
     type: 'pwdchk',
     auto: 0,
     inputs: [{ n: 'password', p: '密码', d: 'Test123456' }],
@@ -2885,45 +2887,53 @@ const EPS = [
     id: 'wnow',
     name: '实时天气',
     icon: '☀️',
-    path: '/v2/weather/realtime',
+    path: '/v3/weather',
     type: 'weather',
     auto: 1,
-    inputs: [{ n: 'query', p: '城市', d: '北京' }],
+    inputs: [{ n: 'location', p: '城市', d: '北京' }],
   },
   {
     cat: 'life',
     id: 'wfc',
     name: '天气预报',
     icon: '🌦️',
-    path: '/v2/weather/forecast',
+    path: '/v3/weather',
     type: 'weatherfc',
     auto: 1,
-    inputs: [{ n: 'query', p: '城市', d: '北京' }],
+    inputs: [{ n: 'location', p: '城市', d: '北京' }],
   },
-  { cat: 'life', id: 'exrate', name: '汇率', icon: '💱', path: '/v2/exchange-rate', type: 'exchange', auto: 1 },
+  {
+    cat: 'life',
+    id: 'exrate',
+    name: '汇率',
+    icon: '💱',
+    path: '/v3/exchange-rate?base=CNY',
+    type: 'exchange',
+    auto: 1,
+  },
   {
     cat: 'life',
     id: 'fuel',
     name: '油价',
     icon: '⛽',
-    path: '/v2/fuel-price',
+    path: '/v3/fuel-price',
     type: 'fuel',
     auto: 1,
-    inputs: [{ n: 'region', p: '输入城市名，如：上海 / 广东 / 成都', d: '北京' }],
+    inputs: [{ n: 'location', p: '输入城市名，如：上海 / 广东 / 成都', d: '北京' }],
   },
-  { cat: 'life', id: 'gold', name: '金价', icon: '🥇', path: '/v2/gold-price', type: 'gold', auto: 1 },
-  { cat: 'life', id: 'calendar', name: '万年历', icon: '📅', path: '/v2/lunar/calendar', type: 'calendar', auto: 1 },
-  { cat: 'life', id: 'lunar', name: '农历信息', icon: '🌙', path: '/v2/lunar', type: 'lunar', auto: 1 },
-  { cat: 'life', id: 'moyu', name: '摸鱼日历', icon: '🐟', path: '/v2/moyu', type: 'moyu', auto: 1 },
+  { cat: 'life', id: 'gold', name: '金价', icon: '🥇', path: '/v3/gold-price', type: 'gold', auto: 1 },
+  { cat: 'life', id: 'calendar', name: '万年历', icon: '📅', path: '/v3/lunar/calendar', type: 'calendar', auto: 1 },
+  { cat: 'life', id: 'lunar', name: '农历信息', icon: '🌙', path: '/v3/lunar', type: 'lunar', auto: 1 },
+  { cat: 'life', id: 'moyu', name: '摸鱼日历', icon: '🐟', path: '/v3/moyu', type: 'moyu', auto: 1 },
 
   // 趣味
-  { cat: 'fun', id: 'duanzi', name: '随机段子', icon: '😂', path: '/v2/duanzi', type: 'quote', auto: 1, dk: 'duanzi' },
+  { cat: 'fun', id: 'duanzi', name: '随机段子', icon: '😂', path: '/v3/duanzi', type: 'quote', auto: 1, dk: 'duanzi' },
   {
     cat: 'fun',
     id: 'dadjoke',
     name: '英文冷笑话',
     icon: '🤣',
-    path: '/v2/dad-joke',
+    path: '/v3/dad-joke',
     type: 'quote',
     auto: 1,
     dk: 'content',
@@ -2933,22 +2943,22 @@ const EPS = [
     id: 'hitokoto',
     name: '一言',
     icon: '💬',
-    path: '/v2/hitokoto',
+    path: '/v3/hitokoto',
     type: 'quote',
     auto: 1,
     dk: 'hitokoto',
   },
-  { cat: 'fun', id: 'kfc', name: 'KFC疯狂星期四', icon: '🍗', path: '/v2/kfc', type: 'quote', auto: 1, dk: 'kfc' },
-  { cat: 'fun', id: 'fabing', name: '发病文案', icon: '🤪', path: '/v2/fabing', type: 'quote', auto: 1, dk: 'saying' },
+  { cat: 'fun', id: 'kfc', name: 'KFC疯狂星期四', icon: '🍗', path: '/v3/kfc', type: 'quote', auto: 1, dk: 'kfc' },
+  { cat: 'fun', id: 'fabing', name: '发病文案', icon: '🤪', path: '/v3/fabing', type: 'quote', auto: 1, dk: 'saying' },
   // 已隐藏今日运势：刷新即变、无参考价值；梗百科上移填补此位
-  // { cat:'fun', id:'luck', name:'今日运势', icon:'🍀', path:'/v2/luck', type:'kv', auto:1, keys:[['luck_desc','综合运势'],['luck_rank','运势指数'],['luck_tip','今日提示']] },
-  { cat: 'fun', id: 'geng', name: '梗百科', icon: '🎭', path: '/v2/geng', type: 'geng', auto: 1 },
+  // { cat:'fun', id:'luck', name:'今日运势', icon:'🍀', path:'/v3/luck', type:'kv', auto:1, keys:[['luck_desc','综合运势'],['luck_rank','运势指数'],['luck_tip','今日提示']] },
+  { cat: 'fun', id: 'geng', name: '梗百科', icon: '🎭', path: '/v3/geng', type: 'geng', auto: 1 },
   {
     cat: 'fun',
     id: 'answer',
     name: '答案之书',
     icon: '📖',
-    path: '/v2/answer',
+    path: '/v3/answer',
     type: 'answer',
     auto: 1,
     hint: '心中默念你的问题，点击 ↻ 揭晓答案',
@@ -2977,8 +2987,8 @@ const EPS = [
     fs: 1,
     hint: '点击木鱼敲击，功德 +1，连续敲击自动计数',
   },
-  { cat: 'tools', id: 'bing', name: '必应壁纸', icon: '🖼️', path: '/v2/bing', type: 'bing', auto: 1 },
-  { cat: 'trans', id: 'awjs', name: 'JS题目', icon: '🧩', path: '/v2/awesome-js', type: 'js', auto: 1 },
+  { cat: 'tools', id: 'bing', name: '必应壁纸', icon: '🖼️', path: '/v3/bing', type: 'bing', auto: 1 },
+  { cat: 'trans', id: 'awjs', name: 'JS题目', icon: '🧩', path: '/v3/awesome-js', type: 'js', auto: 1 },
 
   // 学习工具
   {
@@ -2986,7 +2996,7 @@ const EPS = [
     id: 'daily-eng',
     name: '每日一句英语',
     icon: '📖',
-    path: '/v2/daily-eng',
+    path: '/v3/daily-eng',
     type: 'daily-eng',
     auto: 1,
   },
@@ -2995,7 +3005,7 @@ const EPS = [
     id: 'fanyi',
     name: '有道翻译',
     icon: '🔤',
-    path: '/v2/fanyi',
+    path: '/v3/fanyi',
     type: 'fanyi',
     auto: 0,
     inputs: [
@@ -3009,7 +3019,7 @@ const EPS = [
     id: 'gtranslate',
     name: 'Google 翻译',
     icon: '🈯',
-    path: '/v2/google-translate',
+    path: '/v3/google-translate',
     type: 'fanyi',
     auto: 0,
     inputs: [
@@ -3074,8 +3084,8 @@ const CARD_GROUPS = [
     name: '网易云音乐榜',
     icon: '🎵',
     dyn: {
-      list: '/v2/ncm-rank/list',
-      detail: '/v2/ncm-rank/',
+      list: '/v3/ncm-rank/list',
+      detail: '/v3/ncm-rank/',
     },
     tabs: [{ ep: 'ncm', label: '热歌榜' }],
   },
@@ -3112,6 +3122,116 @@ function countCards(eps) {
   })
   return n
 }
+
+// ============ 分类页卡片收藏 ============
+// 收藏对象是分类页的「卡片」：普通卡片存 ep.id，分组卡片存 group.id（整张组卡收藏）。
+// 独立 localStorage key，不挂在 cache:${CACHE_VERSION}:* 下——清数据缓存 / 升级版本号都不该把收藏清掉。
+// 首页聚合视图不参与收藏（首页本身就是跨平台聚合，没有「常看哪张卡」的问题）。
+const FAV_STORAGE_KEY = 'dh:favs:v1'
+let favIds = loadFavs()
+
+function knownCardId(id) {
+  return EPS.some((ep) => ep.id === id) || CARD_GROUPS.some((g) => g.id === id)
+}
+
+// 读取容错：JSON 损坏 / 非数组 / 含已下线卡片 id / 重复项都静默清洗，不打断页面
+function loadFavs() {
+  try {
+    const raw = localStorage.getItem(FAV_STORAGE_KEY)
+    if (!raw) return new Set()
+    const arr = JSON.parse(raw)
+    if (!Array.isArray(arr)) return new Set()
+    return new Set(arr.filter((x) => typeof x === 'string' && knownCardId(x)))
+  } catch {
+    return new Set()
+  }
+}
+
+function saveFavs() {
+  try {
+    localStorage.setItem(FAV_STORAGE_KEY, JSON.stringify([...favIds]))
+  } catch {}
+}
+
+function isFav(id) {
+  return favIds.has(id)
+}
+
+function favCount() {
+  return favIds.size
+}
+
+const ICON_STAR = (fill, size = 14) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><polygon points="12 2.6 15 8.6 21.6 9.6 16.8 14.3 18 21 12 17.8 6 21 7.2 14.3 2.4 9.6 9 8.6 12 2.6"/></svg>`
+
+/** 卡片标题栏星标按钮的初始 HTML（点击由 document 级事件委托统一处理） */
+function favBtnHTML(id) {
+  const on = isFav(id)
+  const tip = on ? '取消收藏' : '收藏'
+  return `<button class="btn-fav${on ? ' on' : ''}" type="button" title="${tip}" aria-label="${tip}" aria-pressed="${on}">${ICON_STAR(on)}</button>`
+}
+
+/** 同步所有星标按钮状态、侧边栏入口计数与收藏视图标题计数 */
+function syncFavUI() {
+  document.querySelectorAll('.card .btn-fav').forEach((btn) => {
+    const card = btn.closest('.card')
+    if (!card || !card.id.startsWith('card-')) return
+    const on = isFav(card.id.slice(5))
+    const tip = on ? '取消收藏' : '收藏'
+    btn.classList.toggle('on', on)
+    btn.title = tip
+    btn.setAttribute('aria-label', tip)
+    btn.setAttribute('aria-pressed', String(on))
+    btn.innerHTML = ICON_STAR(on)
+  })
+  const cnt = document.querySelector('.sb-fav-btn .sb-cat-cnt')
+  if (cnt) cnt.textContent = String(favCount())
+  const favTitleCount = document.querySelector('.cat-section[data-cat="fav"] .cat-title .count')
+  if (favTitleCount) favTitleCount.textContent = String(favCount())
+}
+
+function toggleFav(id) {
+  if (!knownCardId(id)) return
+  if (favIds.has(id)) favIds.delete(id)
+  else favIds.add(id)
+  saveFavs()
+  // 收藏视图里取消收藏：直接重绘把卡片移出网格；其它视图只同步按钮与计数
+  if (curView === 'cat' && curCat === 'fav') {
+    render(false)
+    return
+  }
+  syncFavUI()
+}
+
+// 收藏视图要渲染的卡片：按 EPS 定义顺序（即分类顺序）列出，分组成员折叠为一张组卡
+function favEps() {
+  const out = []
+  const seenGroups = new Set()
+  EPS.forEach((ep) => {
+    const g = GROUP_OF[ep.id]
+    if (g) {
+      if (!favIds.has(g.id) || seenGroups.has(g.id)) return
+      seenGroups.add(g.id)
+      g.tabs.forEach((t) => {
+        const m = EPS.find((e) => e.id === t.ep)
+        if (m) out.push(m)
+      })
+      return
+    }
+    if (favIds.has(ep.id)) out.push(ep)
+  })
+  return out
+}
+
+// 星标点击统一委托：卡片头里的按钮只切换收藏态，不触发卡片刷新 / 行点击
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('.card .btn-fav')
+  if (!btn) return
+  const card = btn.closest('.card')
+  if (!card || !card.id.startsWith('card-')) return
+  e.preventDefault()
+  toggleFav(card.id.slice(5))
+})
 
 // ============ 响应式判定：断点与输入能力（CSS 与 JS 共用同一口径） ============
 // MQ_TOUCH  ：主输入为触摸（手机/平板）——全屏分流用；触摸设备绕开系统 Fullscreen API，
@@ -3247,7 +3367,7 @@ function setupScrollSpy() {
   // 这里不再排除窄屏：早先禁掉是因为移动端的模块目录是「呼出面板」，跟随滚动没意义；
   // 现在内容区顶部也多了一条数据源便签行，它同样是横向滚动的，
   // 「滚到哪张卡就把哪个标签带进视野」在手机上一样成立
-  if (curView === 'home' || curCat === 'all') return
+  if (curView === 'home' || curCat === 'all' || curCat === 'fav') return
   const keys = catTocEntries(curCat).map((e) => e.key)
   spyObserver = new IntersectionObserver(
     (entries) => {
@@ -3406,11 +3526,12 @@ async function loadFanyiLangs() {
     return
   }
   try {
-    const r = await fetch(API + '/v2/fanyi/langs')
+    const r = await fetch(API + '/v3/static/fanyi-langs')
     const j = await r.json()
     // 空列表视为无效（后端冷启动语言表未就绪），不缓存，保留"加载中"等待重试
-    if (j.code === 200 && Array.isArray(j.data) && j.data.length > 0) {
-      fanyiLangs = j.data.sort((a, b) => a.label.localeCompare(b.label, 'zh-CN'))
+    // /v3 直接返回数组（失败时为 { error } 对象，Array.isArray 会自然跳过）
+    if (Array.isArray(j) && j.length > 0) {
+      fanyiLangs = j.sort((a, b) => a.label.localeCompare(b.label, 'zh-CN'))
       fillFanyiSelects()
     }
   } catch {}
@@ -3565,7 +3686,7 @@ try {
 // 已加载标记：关闭后再开启时直接复用现有背景层，不再重复请求与挂 resize 监听
 let wallpaperBgLoaded = false
 
-// 取 /v2/bing 当日壁纸：横屏优先 4K（UHD）原图、加载失败逐级回退 1920x1080；
+// 取 /v3/bing 当日壁纸：横屏优先 4K（UHD）原图、加载失败逐级回退 1920x1080；
 // 竖屏（含移动端）用必应 th 服务实时派生的 1080x1920 竖版（源图即 UHD，足够清晰）。
 // 缓存日期必须用上海时区：toISOString() 是 UTC 日期，东八区每天 0-8 点仍是「昨天」，
 // 旧缓存会被误判为当日有效，背景比壁纸卡片晚换 8 小时——不跟随每日更换的根因就在这
@@ -3593,13 +3714,13 @@ async function loadWallpaperBg() {
       fromCache(cached)
     } else {
       try {
-        const r = await fetch(API + '/v2/bing')
-        const j = await r.json()
-        const d = j && j.data
-        if (j.code === 200 && d && d.cover) {
+        const r = await fetch(API + '/v3/bing')
+        const j = await r.json().catch(() => null)
+        const d = j && !j.error ? j : null
+        if (d && d.cover) {
           cover = d.cover
           // cover_4k 为 UHD 原图；后端缺该字段时按同一 id 规则派生
-          cover4k = d.cover_4k || cover.replace('_1920x1080.jpg', '_UHD.jpg')
+          cover4k = d.cover4k || d.cover_4k || cover.replace('_1920x1080.jpg', '_UHD.jpg')
           // 由横版 URL 派生竖版裁切（必应 th 服务支持任意宽高参数，源图为 UHD 足够清晰）
           coverPortrait = cover.replace('_1920x1080.jpg', '_1080x1920.jpg')
           try {
@@ -3960,7 +4081,11 @@ function init() {
   // 从 URL hash 恢复视图状态（刷新不丢失）：#home 回首页，分类 id 回分类页
   const hash = location.hash.replace('#', '')
   if (hash === 'home') curView = 'home'
-  else if (hash && CATS.some((c) => c.id === hash)) {
+  else if (hash === 'fav') {
+    // 我的收藏：虚拟分类视图（curCat='fav'），渲染逻辑在 renderImpl 里单独分支
+    curCat = 'fav'
+    curView = 'cat'
+  } else if (hash && CATS.some((c) => c.id === hash)) {
     curCat = hash
     curView = 'cat'
   }
@@ -4169,7 +4294,7 @@ function init() {
     })
     // 移动端面板：EPS 级 chips，分组成员可直达对应标签页
     catPanel.innerHTML = ''
-    if (curView !== 'home' && curCat !== 'all') buildSubItems(catPanel, curCat)
+    if (curView !== 'home' && curCat !== 'all' && curCat !== 'fav') buildSubItems(catPanel, curCat)
     // 高亮单元是「卡片」：activeModuleId 属于分组成员时归到分组条目
     const key = activeModuleId ? (GROUP_OF[activeModuleId] ? GROUP_OF[activeModuleId].id : activeModuleId) : null
     setTocActive(key)
@@ -4391,6 +4516,21 @@ function init() {
   catPills.appendChild(homeBtn)
   if (curView === 'home') homeBtn.classList.add('active')
 
+  // 「我的收藏」入口：紧跟在「今日热榜」之后，沿用分类按钮的图标 + 名称 + 数量徽标；
+  // 没有子目录（不挂 .cat-sub、不显示箭头），点击切到收藏视图
+  const favBtn = document.createElement('button')
+  favBtn.type = 'button'
+  favBtn.dataset.cat = 'fav'
+  favBtn.className = 'sb-cat-btn sb-fav-btn'
+  favBtn.innerHTML = `
+    <span class="sb-cat-icon icon-fav">${ICON_STAR(true, 16)}</span>
+    <span class="sb-cat-name">我的收藏</span>
+    <span class="sb-cat-cnt cnt">${favCount()}</span>
+  `
+  favBtn.onclick = () => switchToFav()
+  catPills.appendChild(favBtn)
+  if (curView === 'cat' && curCat === 'fav') favBtn.classList.add('active')
+
   // 切回聚合首页：点亮首页入口、熄灭全部分类（含目录展开态），并回到页面顶部
   function switchToHome() {
     // 同样不关抽屉：抽屉里的任何一次点击都只负责「切视图」，关不关交给用户自己决定
@@ -4412,6 +4552,28 @@ function init() {
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
   switchToHomeFn = switchToHome
+
+  // 切到「我的收藏」视图：与分类切换同一套副作用（hash、高亮、目录复位、回到顶部、渲染）
+  function switchToFav() {
+    const fromHome = curView === 'home'
+    curView = 'cat'
+    if (curCat === 'fav' && !fromHome) return
+    curCat = 'fav'
+    activeModuleId = null
+    nav.classList.remove('sub-collapsed')
+    location.hash = 'fav'
+    $$('.cat-pills > button').forEach((x) => {
+      x.classList.remove('active')
+      x.setAttribute('aria-expanded', 'false')
+    })
+    favBtn.classList.add('active')
+    centerInContainer(catPills, favBtn)
+    refreshSubs()
+    window.scrollTo({ top: 0, behavior: 'instant' })
+    render(true)
+    scrollToCatTitle('fav')
+    if (appShell && appShell.classList.contains('sidebar-open')) sidebarPendingLocate = true
+  }
 
   CATS.forEach((c) => {
     // 「全部」不再出现在侧边栏菜单里：首页已经是跨平台聚合视图，
@@ -4708,6 +4870,10 @@ function init() {
       if (curView !== 'home') document.querySelector('.cat-pills > button[data-view="home"]')?.click()
       return
     }
+    if (h === 'fav') {
+      if (curView !== 'cat' || curCat !== 'fav') favBtn.click()
+      return
+    }
     if (h && CATS.some((c) => c.id === h) && (curView !== 'cat' || curCat !== h)) {
       catPills.querySelector(`button[data-cat="${h}"]`)?.click()
     }
@@ -4975,7 +5141,31 @@ function renderImpl() {
   // Hero 重建后回填天气：有内存/本地缓存则立即绘制，否则发起一次请求
   loadHeroWeather()
 
-  if (curCat === 'all') {
+  if (curCat === 'fav') {
+    // 我的收藏：按 EPS 定义顺序（即分类顺序）渲染已收藏卡片，分组成员折叠为单张组卡；
+    // 没有收藏时展示引导空态（样式见 style.css 的 .fav-empty）
+    const eps = favEps()
+    const sec = document.createElement('div')
+    sec.className = 'cat-section'
+    sec.dataset.cat = 'fav'
+    sec.innerHTML = `<div class="cat-title">${TITLE_BUBBLES}⭐ 我的收藏<span class="count">${countCards(eps)}</span></div>`
+    if (eps.length) {
+      const grid = document.createElement('div')
+      grid.className = 'grid'
+      appendCards(grid, eps)
+      sec.appendChild(grid)
+    } else {
+      sec.insertAdjacentHTML(
+        'beforeend',
+        `<div class="fav-empty">
+          <span class="fe-icon">${ICON_STAR(false, 34)}</span>
+          <span class="fe-title">还没有收藏的卡片</span>
+          <span class="fe-sub">在分类页点击卡片右上角的 ☆，常看的榜单和工具会集中出现在这里</span>
+        </div>`,
+      )
+    }
+    main.appendChild(sec)
+  } else if (curCat === 'all') {
     // 全部：按分类分组，每类一个带装饰泡泡的标题条
     CATS.filter((c) => c.id !== 'all').forEach((c) => {
       const eps = EPS.filter((ep) => ep.cat === c.id)
@@ -5020,7 +5210,11 @@ function renderImpl() {
   // Auto load — 视口感知懒加载：首屏可见卡片直接加载并通知开屏遮罩，视口外卡片交由 IntersectionObserver 按需拉取
   // 分组成员不出现在独立自动加载队列：分组卡片只加载当前激活的标签页，
   // 其余标签页由 activate() 在首次点开时懒加载
-  const autoEps = EPS.filter((ep) => ep.auto && (curCat === 'all' || curCat === ep.cat) && !GROUP_OF[ep.id])
+  const autoEps = EPS.filter((ep) => {
+    if (!ep.auto || GROUP_OF[ep.id]) return false
+    if (curCat === 'fav') return isFav(ep.id)
+    return curCat === 'all' || curCat === ep.cat
+  })
   document.querySelectorAll('.group-card').forEach((card) => {
     const ep = EPS.find((e) => e.id === card.dataset.activeEp)
     if (ep && ep.auto) autoEps.push(ep)
@@ -5052,6 +5246,8 @@ function renderImpl() {
   // 菜单同步：目录徽章/高亮对齐刚重建的 DOM，并按新卡片集合重建 scroll-spy 监听
   if (syncSubs) syncSubs()
   if (syncSpy) syncSpy()
+  // 收藏态同步：render 重建卡片后星标按钮/计数需要按最新 favIds 对齐
+  syncFavUI()
 }
 
 // ---- 卡片全屏按钮的两个图标（内联 SVG）----
@@ -5091,6 +5287,7 @@ function makeCard(ep) {
   const showRel = !ep.noapi
   head.innerHTML = `<div class="card-title"><span class="icon">${iconHtml(ep)}</span>${ep.name}${showRel ? `<span class="rel-time" data-ep-loaded="${ep.id}" hidden></span>` : ''}</div>
     <div class="card-actions">
+      ${favBtnHTML(ep.id)}
       ${
         ep.fs /* fs:1 卡片恒显示全屏按钮，无 Fullscreen API 时由 cardFsToggle 回退伪全屏；
                    全屏按屏幕真实方向自然渲染，✕ 退出还原。
@@ -5287,6 +5484,7 @@ function makeGroupCard(group, eps) {
   head.className = 'card-head'
   head.innerHTML = `<div class="card-title"><span class="icon">${groupIconHtml(group)}</span>${group.name}</div>
     <div class="card-actions">
+      ${favBtnHTML(group.id)}
       <button class="btn-refresh" title="刷新" aria-label="刷新数据"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button>
     </div>`
   card.appendChild(head)
@@ -5377,7 +5575,7 @@ function makeGroupCard(group, eps) {
     fetch(API + group.dyn.list)
       .then((r) => r.json())
       .then((res) => {
-        const list = Array.isArray(res && res.data) ? res.data : []
+        const list = Array.isArray(res) ? res : Array.isArray(res && res.data) ? res.data : []
         if (!list.length) return
         const current = seedEp.path.split('/').pop()
         select.innerHTML = ''
@@ -5442,7 +5640,7 @@ async function load(ep, forceUpdate = false) {
       if (el && el.value) params.set(inp.n, el.value)
     })
   }
-  if (ep.type === 'qr') params.set('encoding', 'json')
+  if (ep.type === 'qr') params.set('format', 'json')
   const qs = params.toString()
   // path 自带查询参数的卡片（如流媒体榜的 ?type=tv）要用 & 续接，不能再来一个 ?
   if (qs) url += (url.includes('?') ? '&' : '?') + qs
@@ -5480,7 +5678,7 @@ async function load(ep, forceUpdate = false) {
 }
 
 // Google 翻译加载器：浏览器直连 clients5.google.com（允许任意 Origin 的 CORS）；
-// 直连失败（如大陆网络）再回退自建 /v2/google-translate（CF 出口被 Google 间歇拦截，尽力而为）
+// 直连失败（如大陆网络）再回退自建 /v3/google-translate（CF 出口被 Google 间歇拦截，尽力而为）
 async function gtranslateLoad(ep, params, url, ck, c, _forceUpdate) {
   const text = params.get('text')
   const from = params.get('from') || 'auto'
@@ -5531,6 +5729,427 @@ function qrWrapHTML(blobUrl) {
   </div>`
 }
 
+// ============ /v3 响应适配 ============
+// /v3 成功时直接返回业务数据（不再包 { code, message, data }），失败时返回
+// { error: { code, message, details } } 并带非 2xx 状态码。
+// 这里统一把响应规整成旧版 { code, message, data }，并按卡片 id 把 v3 字段映射回
+// 渲染器认识的旧字段名；渲染函数本身无需感知 v2/v3 差异。
+function parseV3Payload(raw, status) {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw) && raw.error) {
+    const e = raw.error
+    const detail = Array.isArray(e.details) && e.details[0] && e.details[0].message ? `：${e.details[0].message}` : ''
+    const code = e.code === 'TOO_MANY_REQUESTS' ? 429 : status >= 400 ? status : 500
+    return { code, message: (e.message || '请求失败') + detail }
+  }
+  if (status >= 400) return { code: status, message: `HTTP ${status}` }
+  return { code: 200, data: raw }
+}
+
+// v3 天气（/v3/weather 与 /v3/weather/local 共用同一形状）→ 旧版实时天气 / 预报字段。
+// v3 把风向风力收进 wind 对象、图标改为 icons 键表（bigIcon/baitian/<code>），
+// 且不再提供日出日落（sunrise 留空，rWeather 会自动跳过该行）。
+function adaptV3Weather(d) {
+  const w = d.weather || {},
+    a = d.airQuality || {},
+    icons = d.icons || {},
+    daily = d.dailyForecast || []
+  const today = daily[0]
+  const icon = (key) => (icons && icons[key]) || ''
+  const dayIcon = (code, size) => icon(`${size || 'bigIcon'}/baitian/${code}`)
+  const nightIcon = (code, size) => icon(`${size || 'bigIcon'}/heiye/${code}`)
+  return {
+    location: d.location,
+    weather: {
+      condition: w.condition,
+      condition_code: w.conditionCode,
+      temperature: w.temperature,
+      humidity: w.humidity,
+      pressure: w.pressure,
+      precipitation: w.precipitation,
+      wind_direction: w.wind?.direction || '',
+      wind_power: w.wind?.power || '',
+      weather_icon: dayIcon(w.conditionCode),
+      weather_colors: w.colors || [],
+      updated: w.updated,
+      updated_at: w.updatedAt,
+    },
+    today: today
+      ? {
+          date: today.date,
+          day_condition: today.day?.condition,
+          night_condition: today.night?.condition,
+          max_temperature: today.maxTemperature,
+          min_temperature: today.minTemperature,
+          day_weather_icon: dayIcon(today.day?.conditionCode),
+          night_weather_icon: nightIcon(today.night?.conditionCode),
+        }
+      : null,
+    air_quality: {
+      aqi: a.aqi,
+      level: a.level,
+      quality: a.quality,
+      pm25: a.pm25,
+      pm10: a.pm10,
+      co: a.co,
+      no2: a.no2,
+      o3: a.o3,
+      so2: a.so2,
+      rank: a.rank,
+      total_cities: a.cityCount,
+      updated: a.updated,
+      updated_at: a.updatedAt,
+    },
+    sunrise: {},
+    life_indices: d.lifeIndices || [],
+    alerts: d.alerts || [],
+    forecast_7d: daily.map((day) => ({
+      date: day.date,
+      week: '',
+      day_condition: day.day?.condition,
+      night_condition: day.night?.condition,
+      max_temperature: day.maxTemperature,
+      min_temperature: day.minTemperature,
+      wind_direction: day.day?.wind?.direction,
+      wind_power: day.day?.wind?.power,
+      aqi: day.airQuality?.aqi,
+      air_quality: day.airQuality?.quality,
+      day_weather_icon: dayIcon(day.day?.conditionCode),
+      night_weather_icon: nightIcon(day.night?.conditionCode),
+    })),
+    hourly_forecast: (d.hourlyForecast || []).map((h) => ({
+      datetime: `${h.date} ${h.time}`,
+      temperature: h.temperature,
+      condition: h.condition,
+      condition_code: h.conditionCode,
+      wind_direction: h.wind?.direction,
+      wind_power: h.wind?.power,
+      weather_icon: dayIcon(h.conditionCode, 'smallIcon') || icon(h.icon),
+    })),
+    daily_forecast: daily.map((day) => ({
+      date: day.date,
+      day_condition: day.day?.condition,
+      night_condition: day.night?.condition,
+      max_temperature: day.maxTemperature,
+      min_temperature: day.minTemperature,
+      day_wind_direction: day.day?.wind?.direction,
+      day_wind_power: day.day?.wind?.power,
+      night_wind_direction: day.night?.wind?.direction,
+      night_wind_power: day.night?.wind?.power,
+      aqi: day.airQuality?.aqi,
+      aqi_level: day.airQuality?.level,
+      air_quality: day.airQuality?.quality,
+      day_weather_icon: dayIcon(day.day?.conditionCode),
+      night_weather_icon: nightIcon(day.night?.conditionCode),
+    })),
+  }
+}
+
+// 本地独有接口（后端仍复用 /v2 模块）在 /v3 下同样按 v3 契约返回 camelCase 字段；
+// 而面板渲染器沿用旧版字段名，这里在数据进入渲染器前把 camelCase 还原成 snake_case。
+// 注意：摸鱼日历（moyu）模块本身产出即为 camelCase，不参与转换。
+const LOCAL_V3_EP_IDS = new Set([
+  'aljazeera',
+  'bbcnews',
+  'cnnnews',
+  'ifeng',
+  'hupu',
+  'nodeseek',
+  'v2ex',
+  'let',
+  'kuan',
+  '36kr',
+  'sspai',
+  'huxiu',
+  'juejin',
+  'gh-trending',
+  'cto51',
+  'maoyan-showing',
+  'maoyan-coming',
+  'maoyan',
+  'bdmovie',
+  'simkl-tv',
+  'simkl-movies',
+  'simkl-anime',
+  'ncm',
+  'applemusic',
+  'qqmusic',
+  'steam',
+  'health',
+  'hash',
+  'pwd',
+  'pwdchk',
+  'calendar',
+  'lunar',
+  'dadjoke',
+  'geng',
+  'daily-eng',
+  'gtranslate',
+])
+
+// 带数字的字段名无法从 camelCase 反推旧写法，这里显式列出
+const LEGACY_KEY_OVERRIDES = { forecast7d: 'forecast_7d' }
+
+function legacyKeyName(key) {
+  if (LEGACY_KEY_OVERRIDES[key]) return LEGACY_KEY_OVERRIDES[key]
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1_$2')
+    .toLowerCase()
+}
+
+// 深度把 camelCase 字段名还原为 snake_case（仅用于本地 /v3 接口 → 旧渲染器适配）
+function legacyKeys(v) {
+  if (Array.isArray(v)) return v.map(legacyKeys)
+  if (v && typeof v === 'object') {
+    const out = {}
+    for (const k of Object.keys(v)) out[legacyKeyName(k)] = legacyKeys(v[k])
+    return out
+  }
+  return v
+}
+
+// 把 v3 业务数据映射为渲染器认识的旧字段（未列出的卡片由本地适配层返回，形状已与旧版一致）
+function adaptV3Data(ep, d) {
+  if (d == null) return d
+  const id = ep.id
+  if (LOCAL_V3_EP_IDS.has(id)) d = legacyKeys(d)
+  if (id === 'wnow') return adaptV3Weather(d)
+  if (id === 'wfc') {
+    const w = adaptV3Weather(d)
+    return {
+      location: w.location,
+      hourly_forecast: w.hourly_forecast,
+      daily_forecast: w.daily_forecast,
+      sunrise_sunset: [],
+    }
+  }
+  switch (id) {
+    case '60s':
+      return {
+        ...d,
+        day_of_week: d.dayOfWeek,
+        lunar_date: d.lunarDate,
+        link: d.url,
+        created_at: d.createdAt,
+        updated_at: d.updatedAt,
+        api_updated: d.apiUpdated,
+        api_updated_at: d.apiUpdatedAt,
+      }
+    case 'history':
+      return {
+        ...d,
+        month: Number(d.month),
+        day: Number(d.day),
+        items: (d.items || []).map((it) => ({
+          title: it.title,
+          year: it.year,
+          event_type: it.type,
+          description: it.description,
+          link: it.url,
+        })),
+      }
+    case 'weibo':
+    case 'bili':
+      return d.map((it) => ({ ...it, link: it.url }))
+    case 'zhihu':
+      return d.map((it) => ({ ...it, link: it.url, detail: it.description, cover: it.cover }))
+    case 'douyin':
+    case 'toutiao':
+      return d.map((it) => ({ ...it, hot_value: it.hotValue, cover: it.cover, link: it.url }))
+    case 'bdhot':
+      return d.map((it) => ({ ...it, url: it.url, desc: it.description, cover: it.cover }))
+    case 'bdtieba':
+      return d.map((it) => ({ ...it, link: it.url, abstract: it.description, avatar: it.cover }))
+    case 'quark':
+      return d.map((it) => ({
+        ...it,
+        link: it.url,
+        summary: it.description,
+        cover: it.cover,
+        published: it.published,
+        published_at: it.publishedAt,
+      }))
+    case 'hn':
+      return d.map((it) => ({ ...it, link: it.url || it.hnUrl, score: it.score, author: it.author }))
+    case 'itnews':
+      return d.map((it) => ({
+        ...it,
+        link: it.url,
+        description: it.description,
+        created: it.published,
+        created_at: it.publishedAt,
+      }))
+    case 'itrank':
+      return d.map((it) => ({ ...it, link: it.url }))
+    case 'douban':
+    case 'douban-tv-cn':
+    case 'douban-tv-global':
+    case 'douban-show-cn':
+    case 'douban-show-global':
+      // 豆瓣海报有 Referer 防盗链（无 Referer 返回 418），v3 只返回 cover，
+      // 这里补回 v2 的 cover_proxy 走同源 /img 代理透传
+      return d.map((it, i) => ({
+        ...it,
+        rank: i + 1,
+        card_subtitle: it.cardSubtitle,
+        cover_proxy:
+          it.coverProxy ||
+          (it.cover && /^https:\/\/img\d*\.doubanio\.com\//.test(it.cover)
+            ? `/img?url=${encodeURIComponent(it.cover)}`
+            : it.cover),
+      }))
+    case 'bdtv':
+      return d.map((it, i) => ({ ...it, rank: i + 1, desc: it.description }))
+    case 'epic':
+      return d.map((it) => ({
+        ...it,
+        original_price: it.originalPrice,
+        original_price_desc: it.originalPriceText,
+        is_free_now: it.isFreeNow,
+        link: it.url,
+        free_start: it.freeStart,
+        free_start_at: it.freeStartAt,
+        free_end: it.freeEnd,
+        free_end_at: it.freeEndAt,
+      }))
+    case 'lyric': {
+      const lyrics = (d.lyrics || []).map((l) => {
+        const total = Math.floor(l.ms / 1000)
+        const mm = String(Math.floor(total / 60)).padStart(2, '0')
+        const ss = String(total % 60).padStart(2, '0')
+        return {
+          ms: l.ms,
+          time: `${mm}:${ss}`,
+          label: `[${mm}:${ss}.${String(l.ms % 1000).padStart(3, '0')}]`,
+          lyric: l.text,
+        }
+      })
+      return { ...d, lyrics, formatted: lyrics.map((l) => `${l.label} ${l.lyric}`).join('\n') }
+    }
+    case 'changya':
+      return {
+        user: { ...d.user, avatar_url: d.user?.avatar },
+        song: { ...d.song, name: d.song?.title },
+        audio: {
+          ...d.audio,
+          url: d.audio?.mp3,
+          like_count: d.audio?.likeCount,
+          publish: d.audio?.published,
+          publish_at: d.audio?.publishedAt,
+          link: d.audio?.pageUrl,
+        },
+      }
+    case 'baike':
+      return {
+        title: d.title,
+        description: d.description,
+        abstract: d.content,
+        cover: d.cover,
+        link: d.url,
+        has_other: false,
+      }
+    case 'qr':
+      return { data_uri: d.base64 ? `data:${d.mimeType || 'image/gif'};base64,${d.base64}` : '' }
+    case 'ip':
+      return {
+        ip: d.ip,
+        continent: d.continentCode,
+        country: d.countryCode || d.country,
+        prov: d.region,
+        city: d.city,
+        zipcode: d.postalCode,
+        timezone: d.timezone,
+        isp: d.isp,
+        source: d.source,
+        areacode: d.countryCode,
+        asnumber: d.asn,
+        lat: d.latitude,
+        lng: d.longitude,
+      }
+    case 'whois':
+      return {
+        ...d,
+        unicode_domain: d.unicodeDomain,
+        punycode_domain: d.punycodeDomain,
+        dnssec: d.isDnssec,
+        duration_desc: d.durationText,
+        created_at: d.createdAt,
+        updated_at: d.updatedAt,
+        expires_at: d.expiresAt,
+      }
+    case 'exrate':
+      return {
+        base_code: d.base,
+        updated: d.updated,
+        updated_at: d.updatedAt,
+        next_updated: d.nextUpdated,
+        next_updated_at: d.nextUpdatedAt,
+        rates: d.rates || [],
+      }
+    case 'fuel': {
+      const t = d.trend || null
+      return {
+        region: d.region,
+        updated: d.updated,
+        updated_at: d.updatedAt,
+        trend: t
+          ? {
+              next_adjustment_date: t.nextAdjustmentText || t.nextAdjustment,
+              direction: t.direction,
+              change_ton: t.changeTon,
+              change_ton_desc: t.changeTonText,
+              change_liter_min: t.changeLiterMin,
+              change_liter_max: t.changeLiterMax,
+              change_liter_desc: t.changeLiterText,
+              description: t.description,
+            }
+          : null,
+        items: (d.items || []).map((it) => ({ ...it, price_desc: it.priceText })),
+        history: [],
+        history_region: d.region,
+        link: d.url,
+      }
+    }
+    case 'gold':
+      return {
+        date: d.date,
+        metals: (d.metals || []).map((m) => ({
+          ...m,
+          sell_price: m.sellPrice,
+          today_price: m.todayPrice,
+          high_price: m.highPrice,
+          low_price: m.lowPrice,
+          updated_at: m.updatedAt,
+        })),
+      }
+    case 'duanzi':
+      return { index: Number(d.id) || 0, duanzi: d.text }
+    case 'kfc':
+      return { index: Number(d.id) || 0, kfc: d.text }
+    case 'fabing':
+      return { index: Number(d.id) || 0, saying: d.text }
+    case 'hitokoto':
+      return { index: Number(d.id) || 0, hitokoto: d.text }
+    case 'answer':
+      return { id: d.id, answer: d.answer, answer_en: d.answerEn, index: Number(d.id) || 0 }
+    case 'bing':
+      return {
+        ...d,
+        main_text: d.mainText,
+        cover_4k: d.cover4k,
+        update_date: d.updated,
+        update_date_at: d.updatedAt,
+      }
+    case 'fanyi':
+      return {
+        source: { ...d.source, type_desc: d.source?.typeText },
+        target: { ...d.target, type_desc: d.target?.typeText },
+      }
+    default:
+      return d
+  }
+}
+
 // P1: 带重试的 fetch（处理速率限制 + 网络错误）
 async function fetchWithRetry(ep, url, ck, c, retriesLeft) {
   try {
@@ -5554,8 +6173,11 @@ async function fetchWithRetry(ep, url, ck, c, retriesLeft) {
       }
     }
 
+    // /v3：非 2xx 也可能是带错误体的 400/503 等，先按统一规则解析再分支处理
+    const raw = await res.json().catch(() => null)
+    const json = parseV3Payload(raw, res.status)
+
     if (ep.type === 'qr') {
-      const json = await res.json()
       if (json.code !== 200) {
         if (retriesLeft > 0) {
           await new Promise((r) => setTimeout(r, 1000))
@@ -5564,12 +6186,11 @@ async function fetchWithRetry(ep, url, ck, c, retriesLeft) {
         c.innerHTML = unavailableHTML(ep, json.message)
         return
       }
-      const dataUri = json.data?.data_uri
+      const dataUri = adaptV3Data(ep, json.data)?.data_uri
       cacheSet(ck, dataUri)
       c.innerHTML = qrWrapHTML(dataUri)
       return
     }
-    const json = await res.json()
     if (json.code !== 200) {
       // 速率限制（JSON body 内的 429）：等待后重试
       if ((json.code === 429 || json.code === 428) && retriesLeft > 0) {
@@ -5596,8 +6217,9 @@ async function fetchWithRetry(ep, url, ck, c, retriesLeft) {
     // 密码生成/检测不写缓存（同 load 侧的 noCacheTool）：同参数再次查询必须重新生成/重算
     // 时间以服务端数据时间为准：服务端缓存命中的旧数据不会被标成「刚刚」
     const dataTs = readDataTs(res)
-    if (ep.type !== 'pwd' && ep.type !== 'pwdchk') cacheSet(ck, json.data, dataTs)
-    renderData(ep, json.data, c)
+    const data = adaptV3Data(ep, json.data)
+    if (ep.type !== 'pwd' && ep.type !== 'pwdchk') cacheSet(ck, data, dataTs)
+    renderData(ep, data, c)
     markEpLoaded(ep.id, dataTs)
   } catch {
     if (retriesLeft > 0) {
@@ -5856,14 +6478,16 @@ async function calLoad(id) {
   c.innerHTML = SKELETON_HTML
   try {
     const res = await fetch(url)
-    const json = await res.json()
+    const raw = await res.json().catch(() => null)
+    const json = parseV3Payload(raw, res.status)
     if (json.code !== 200) {
       c.innerHTML = unavailableHTML(ep, json.message)
       return
     }
     const dataTs = readDataTs(res)
-    cacheSet(ck, json.data, dataTs)
-    renderData(ep, json.data, c)
+    const data = adaptV3Data(ep, json.data)
+    cacheSet(ck, data, dataTs)
+    renderData(ep, data, c)
     markEpLoaded(ep.id, dataTs)
   } catch (e) {
     c.innerHTML = unavailableHTML(ep, e.message)
@@ -6102,10 +6726,10 @@ function initCalendarModal() {
     const promises = []
     if (!calModalLunarData) {
       promises.push(
-        fetch(`${API}/v2/lunar`)
+        fetch(`${API}/v3/lunar`)
           .then((r) => r.json())
           .then((res) => {
-            if (res.code === 200 && res.data) calModalLunarData = res.data
+            if (res && !res.error) calModalLunarData = legacyKeys(res)
           })
           .catch(() => {}),
       )
@@ -6114,10 +6738,10 @@ function initCalendarModal() {
     const key = `${year}-${month}`
     if (!calModalCalendarCache.has(key)) {
       promises.push(
-        fetch(`${API}/v2/lunar/calendar?year=${year}&month=${month}`)
+        fetch(`${API}/v3/lunar/calendar?year=${year}&month=${month}`)
           .then((r) => r.json())
           .then((res) => {
-            if (res.code === 200 && res.data) calModalCalendarCache.set(key, res.data)
+            if (res && !res.error) calModalCalendarCache.set(key, legacyKeys(res))
           })
           .catch(() => {}),
       )
@@ -6591,18 +7215,19 @@ function initWeatherModal() {
 
     try {
       const qCity = city || currentLocCity || ''
-      const res = await fetch(`/v2/weather/forecast?city=${encodeURIComponent(qCity)}&days=7`)
+      const res = await fetch(`/v3/weather?location=${encodeURIComponent(qCity)}&days=7`)
       if (seq !== loadSeq) return
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const json = await res.json()
+      const raw = await res.json().catch(() => null)
       if (seq !== loadSeq) return
+      const json = parseV3Payload(raw, res.status)
       if (json.code !== 200 || !json.data) throw new Error(json.message || '获取失败')
+      const fc = adaptV3Weather(json.data)
 
       const combinedData = {
         ...heroWeather,
-        location: json.data.location || heroWeather?.location,
-        daily_forecast: json.data.daily_forecast,
-        forecast_7d: json.data.daily_forecast,
+        location: fc.location || heroWeather?.location,
+        daily_forecast: fc.daily_forecast,
+        forecast_7d: fc.daily_forecast,
       }
       if (weatherForecastCache.size >= 50) {
         const firstKey = weatherForecastCache.keys().next().value
@@ -6610,7 +7235,7 @@ function initWeatherModal() {
       }
       weatherForecastCache.set(cacheKey, { data: combinedData, timestamp: Date.now() })
       clearLoadingTimer()
-      renderModalData(combinedData, json.data.location?.city || qCity)
+      renderModalData(combinedData, fc.location?.city || qCity)
     } catch (err) {
       if (seq !== loadSeq) return
       clearLoadingTimer()
@@ -7792,7 +8417,7 @@ document.addEventListener('click', (e) => {
 })
 
 // ============ 「今日热榜」聚合首页 ============
-// 数据来自 /v2/hot/aggregate —— 后端已把各平台榜单归一化后混排（见 hot-aggregate.module.ts），
+// 数据来自 /v3/hot/aggregate —— 后端已把各平台榜单归一化后混排（见 hot-aggregate.module.ts），
 // 前端只负责渲染与「按平台筛选」：筛选是纯本地过滤，不再打后端。
 const HOME_CACHE_KEY = `cache:${CACHE_VERSION}:hot:aggregate`
 
@@ -7854,22 +8479,32 @@ async function fetchAggregateOnce(url, timeoutMs) {
     try {
       json = await res.json()
     } catch {}
+    // /v3 契约：成功直接是聚合数据，失败是 { error: { code, message } }
+    const errObj = json && json.error ? json.error : null
     if (!res.ok) {
-      const err = new Error((json && json.message) || `HTTP ${res.status}`)
-      const code = (json && json.code) || res.status
+      const err = new Error((errObj && errObj.message) || `HTTP ${res.status}`)
+      const code = (errObj && errObj.code) || res.status
       err.status = res.status
       err.code = code
       err.retryAfter = parseRetryAfter(res.headers.get('Retry-After'))
-      err.type = code === 429 ? 'rate' : code === 403 ? 'forbidden' : res.status >= 500 ? 'server' : 'http'
+      err.type =
+        res.status === 429 || code === 'TOO_MANY_REQUESTS'
+          ? 'rate'
+          : res.status === 403
+            ? 'forbidden'
+            : res.status >= 500
+              ? 'server'
+              : 'http'
       throw err
     }
-    if (!json || json.code !== 200 || !isValidHomeData(json.data)) {
-      const err = new Error((json && json.message) || 'bad payload')
-      err.code = json && json.code
-      err.type = err.code === 429 ? 'rate' : err.code === 403 ? 'forbidden' : json ? 'payload' : 'format'
+    if (!json || errObj || !isValidHomeData(json)) {
+      const err = new Error((errObj && errObj.message) || 'bad payload')
+      err.code = (errObj && errObj.code) || (json ? undefined : 'FORMAT')
+      err.type = err.code === 429 || err.code === 'TOO_MANY_REQUESTS' ? 'rate' : json ? 'payload' : 'format'
       throw err
     }
-    return json.data
+    // 本地聚合接口按 v3 契约返回 camelCase 字段，首页渲染沿用旧字段名
+    return legacyKeys(json)
   } catch (e) {
     if (e && e.name === 'AbortError') {
       const err = new Error('timeout')
@@ -7886,8 +8521,10 @@ async function fetchAggregateOnce(url, timeoutMs) {
 }
 
 // 首页聚合统一请求：15s 超时；网络错误 / 超时 / 429 / 5xx 自动重试一次（429 优先遵循 Retry-After）
+// listPer=10：首屏只需要综合榜（items）+ 每平台前 10 条（lists，供右栏洞察与平台筛选），
+// 单平台要看全量由「展开全部」再按 sources 拉 listPer=30，首屏响应体积从 ~121 KB 降到 ~47 KB
 async function fetchHomeAggregate(force = false) {
-  const url = `${API}/v2/hot/aggregate?limit=20&per=3${force ? '&force-update=1' : ''}`
+  const url = `${API}/v3/hot/aggregate?limit=20&per=3&listPer=10${force ? '&forceUpdate=1' : ''}`
   for (let attempt = 0; ; attempt++) {
     try {
       return await fetchAggregateOnce(url, HOME_FETCH_TIMEOUT)
@@ -8212,6 +8849,24 @@ const GRID_SVG =
   '<rect x="12.6" y="12.6" width="8.4" height="8.4" rx="1.8"/>' +
   '</svg>'
 
+// ============ 首页来源健康度 ============
+// 聚合接口的 platforms[] 带 status（ok / pending / failed）与 updated_at（最近一次成功抓取时间）。
+// pending = 2.5s 软截止内还没就绪（后台仍在拉，稍后刷新即可补全）；failed = 抓取失败/超时。
+// 两者都保留在平台胶囊里置灰，但提示文案区分开，并告诉用户上次成功是什么时候。
+function platformHealthText(p) {
+  const label = p.updated_at ? (Date.now() - p.updated_at < 60000 ? '刚刚' : relTime(p.updated_at)) : ''
+  if (p.ok) {
+    if (!label) return '实时更新'
+    return label === '刚刚' ? '刚刚更新' : `更新于 ${label}`
+  }
+  const statusText = p.status === 'pending' ? '本次未就绪，稍后刷新可补全' : '暂时不可用'
+  return label ? `${statusText} · 上次成功 ${label}` : statusText
+}
+
+function platformTooltip(p) {
+  return `${p.name} · ${platformHealthText(p)}`
+}
+
 function renderHomeFilter() {
   const box = $('#homeFilter')
   if (!box || !homeData) return
@@ -8224,13 +8879,14 @@ function renderHomeFilter() {
     if (icon.startsWith('<')) return icon
     return `<img src="${esc(icon)}" alt="" loading="lazy" onerror="this.remove()">`
   }
-  const pill = (id, name, icon, ok = true) =>
+  const pill = (id, name, icon, ok = true, tip = '') =>
     `<button class="hf-pill${homeFilter === id ? ' active' : ''}${ok ? '' : ' hf-pill-off'}" type="button"` +
-    ` data-plat="${esc(id)}"${ok ? '' : ' title="该数据源暂时不可用"'} aria-disabled="${ok ? 'false' : 'true'}">` +
+    ` data-plat="${esc(id)}"${tip ? ` title="${esc(tip)}"` : ''} aria-disabled="${ok ? 'false' : 'true'}">` +
     pillIcon(icon) +
     `${esc(name)}</button>`
   box.innerHTML =
-    pill('all', '综合', GRID_SVG) + homeData.platforms.map((p) => pill(p.id, p.name, p.icon, p.ok)).join('')
+    pill('all', '综合', GRID_SVG) +
+    homeData.platforms.map((p) => pill(p.id, p.name, p.icon, p.ok, platformTooltip(p))).join('')
   // 平台数量或名称变化都会改变总宽，箭头显隐要跟着重算
   if (homeFilterSync) homeFilterSync()
 }
@@ -8381,9 +9037,28 @@ function renderHomeList() {
       </div>`
     : ''
 
+  // 单平台筛选时的来源新鲜度条：平台名 + 健康状态 + 最近成功抓取时间（全部来自聚合接口 platforms[]）
+  const curPlat =
+    homeFilter !== 'all' && homeData.platforms ? homeData.platforms.find((p) => p.id === homeFilter) : null
+  const ownList = homeFilter !== 'all' && homeData.lists ? homeData.lists[homeFilter] : null
+  const serverTotal = curPlat ? Math.max(curPlat.count || 0, Array.isArray(ownList) ? ownList.length : 0) : 0
+  const sourceMetaHtml =
+    homeFilter !== 'all' && curPlat
+      ? (() => {
+          const cls = curPlat.ok ? '' : curPlat.status === 'pending' ? ' is-pending' : ' is-failed'
+          const countText = curPlat.ok && serverTotal ? `<span>· 共 ${serverTotal} 条</span>` : ''
+          return (
+            `<div class="hl-source-meta${cls}"><span class="hsm-dot"></span>` +
+            `<span class="hsm-strong">${esc(curPlat.name)}</span>` +
+            `<span>${esc(platformHealthText(curPlat))}</span>${countText}</div>`
+          )
+        })()
+      : ''
+
   if (!all.length) {
     list.innerHTML =
       filterBarHtml +
+      sourceMetaHtml +
       `<div class="empty-state">
         <span class="es-icon">${homeKeywordFilter ? '🔍' : '🍃'}</span>
         <span class="es-text">${homeKeywordFilter ? `未找到包含 “${esc(homeKeywordFilter)}” 的热搜` : '暂无热榜数据'}</span>
@@ -8391,6 +9066,9 @@ function renderHomeList() {
       </div>`
     return
   }
+  // 单平台首屏 lists 按 listPer=10 截断：还有更多（count > 当前条数）时展示「展开全部」按钮，
+  // 点击后按 sources 拉该平台完整榜单（listPer=30）再合并，不是重新拉全量聚合
+  const truncated = !homeKeywordFilter && homeFilter !== 'all' && !!curPlat && curPlat.ok && all.length < serverTotal
   // 默认只渲染前 N 条，多出来的折起来（点击展开）；折叠态下不显示「已经到底了」；
   // 热词筛选激活时由于结果通常精简（5~15条），直接展示全部，不折叠
   const collapsible = !homeKeywordFilter && all.length > HOME_COLLAPSE_N
@@ -8402,6 +9080,7 @@ function renderHomeList() {
   // 排名按「当前所见顺序」重编：筛选到单平台后原全局名次会跳号
   list.innerHTML =
     filterBarHtml +
+    sourceMetaHtml +
     items
       .map((it, i) => {
         const rank = i + 1
@@ -8473,12 +9152,14 @@ function renderHomeList() {
     </div>`
       })
       .join('') +
-    (collapsed
-      ? `<button class="hl-toggle" type="button">展开全部 ${all.length} 条</button>`
-      : collapsible
-        ? `<button class="hl-toggle" type="button">收起，仅看前 ${HOME_COLLAPSE_N} 条</button>`
-        : '') +
-    (collapsed ? '' : '<div class="hl-end">已经到底了</div>')
+    (truncated
+      ? `<button class="hl-toggle hl-expand-full" type="button">展开全部 ${serverTotal} 条</button>`
+      : collapsed
+        ? `<button class="hl-toggle" type="button">展开全部 ${all.length} 条</button>`
+        : collapsible
+          ? `<button class="hl-toggle" type="button">收起，仅看前 ${HOME_COLLAPSE_N} 条</button>`
+          : '') +
+    (collapsed || truncated ? '' : '<div class="hl-end">已经到底了</div>')
 
   saveRankSnapshot(items)
 }
@@ -8905,7 +9586,7 @@ function renderRail() {
           .map(
             (
               p,
-            ) => `<button class="rail-plat${homeFilter === p.id ? ' active' : ''}${p.ok ? '' : ' hf-pill-off'}" type="button" data-plat="${esc(p.id)}" title="${esc(p.name)}${p.ok ? '' : '（暂时不可用）'}">
+            ) => `<button class="rail-plat${homeFilter === p.id ? ' active' : ''}${p.ok ? '' : ' hf-pill-off'}" type="button" data-plat="${esc(p.id)}" title="${esc(platformTooltip(p))}">
           <div class="rp-icon-circle"><img src="${esc(p.icon)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></div>
           <span class="rp-name">${esc(p.name)}</span>
         </button>`,
@@ -9013,6 +9694,55 @@ function renderRailInsights() {
       filterSub.innerHTML = `已筛选: “${esc(homeKeywordFilter)}” <span class="wc-clear-inline" onclick="clearKeywordFilter()">[清除]</span>`
     } else {
       filterSub.textContent = '点击热词跳转'
+    }
+  }
+}
+
+// 单平台「展开全部」：首屏 lists 按 listPer=10 截断，这里按 sources 拉该平台完整榜单（listPer=30）。
+// 后端对这类请求有独立缓存键（hot:aggregate:src:<id>:<limit>:<per>:30），且单源请求不等 2.5s 软截止，
+// 不会重新抓全部平台；合并后写回本地缓存，切视图/回首页不用再展开一次
+async function expandPlatformList(platId, btn) {
+  if (!homeData || !platId || platId === 'all') return
+  const p = homeData.platforms && homeData.platforms.find((x) => x.id === platId)
+  const total = p ? p.count || 0 : 0
+  if (btn) {
+    if (btn.disabled) return
+    btn.disabled = true
+    btn.textContent = '加载完整榜单…'
+  }
+  try {
+    const url = `${API}/v3/hot/aggregate?sources=${encodeURIComponent(platId)}&limit=20&per=3&listPer=30`
+    const res = await fetch(url)
+    let json = null
+    try {
+      json = await res.json()
+    } catch {}
+    if (!res.ok || !json || json.error) {
+      throw new Error((json && json.error && json.error.message) || `HTTP ${res.status}`)
+    }
+    const data = legacyKeys(json)
+    const full = data && data.lists && data.lists[platId]
+    if (!Array.isArray(full) || !full.length) throw new Error('empty list')
+    homeData.lists = homeData.lists || {}
+    homeData.lists[platId] = full
+    // 平台摘要同步为最新状态/条数（单平台响应里同样带 platforms[]）
+    if (Array.isArray(data.platforms) && data.platforms[0] && Array.isArray(homeData.platforms)) {
+      const np = data.platforms[0]
+      const idx = homeData.platforms.findIndex((x) => x.id === platId)
+      if (idx >= 0) homeData.platforms[idx] = np
+    }
+    homeExpanded = true
+    // 写回本地缓存（保留原缓存时间戳，不因展开而把旧数据"续命"成新鲜数据）
+    const hit = readHomeCache()
+    cacheSet(HOME_CACHE_KEY, homeData, hit ? hit.ts : undefined)
+    renderHomeFilter()
+    renderHomeList()
+    renderRail()
+  } catch (err) {
+    console.warn('[home] 展开完整榜单失败:', err)
+    if (btn) {
+      btn.disabled = false
+      btn.textContent = `加载失败，点击重试（共 ${total} 条）`
     }
   }
 }
@@ -9134,8 +9864,13 @@ document.addEventListener('click', (e) => {
   setHomeFilter(plat)
 })
 
-// 榜单折叠/展开：纯本地重渲染，不重新请求
+// 榜单折叠/展开：纯本地重渲染，不重新请求；单平台「展开全部」需按需拉该平台完整榜单
 document.addEventListener('click', (e) => {
+  const expandBtn = e.target.closest('.hl-expand-full')
+  if (expandBtn) {
+    expandPlatformList(homeFilter, expandBtn)
+    return
+  }
   if (!e.target.closest('.hl-toggle')) return
   homeExpanded = !homeExpanded
   renderHomeList()
@@ -9157,7 +9892,11 @@ function refreshAll() {
     return
   }
 
-  const visEps = EPS.filter((ep) => (curCat === 'all' || curCat === ep.cat) && !GROUP_OF[ep.id])
+  const visEps = EPS.filter((ep) => {
+    if (GROUP_OF[ep.id]) return false
+    if (curCat === 'fav') return isFav(ep.id)
+    return curCat === 'all' || curCat === ep.cat
+  })
   document.querySelectorAll('.group-card').forEach((card) => {
     const ep = EPS.find((e) => e.id === card.dataset.activeEp)
     if (ep) visEps.push(ep)
@@ -12488,8 +13227,9 @@ function rUnshort(_, c) {
     resBox.innerHTML = '<div class="loading">正在追踪多级重定向...</div>'
 
     try {
-      const res = await fetch(`/v2/og?url=${encodeURIComponent(u)}`)
-      const json = await res.json()
+      const res = await fetch(`/v3/og?url=${encodeURIComponent(u)}`)
+      const raw = await res.json().catch(() => null)
+      const json = parseV3Payload(raw, res.status)
       if (json.code !== 200 || !json.data) {
         resBox.innerHTML = `<div class="tool-err-tip">${esc(json.message || '还原失败，请确认短链可正常公开访问')}</div>`
         return
